@@ -985,3 +985,7 @@ python -m unittest discover -s tests -t .   # frozen Python version
 ```
 
 The tests use a fake backend script, so no real CLI or quota is needed.
+
+## License
+
+openroute is licensed under the [Apache License 2.0](LICENSE).
