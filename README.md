@@ -183,8 +183,17 @@ open a page:
   model names and ready-made curl and Python examples. It uses the same keys
   as `openroute serve`; run one or the other on a given port.
 
-The app itself sends nothing anywhere: it reads local logs and configs, and
-runs your agent CLIs only when you start a chat, a run, a test or a sign-in.
+**Updates:** the app asks GitHub for new versions when it starts and every six
+hours. When there is one, **Update to X** appears in the status bar; it opens
+the patch notes, and on macOS and Windows it can download the update, check it
+against the release's checksums, install it and restart. It won't restart while
+a chat, a run or an API request is going. On Linux it opens the download page.
+After an update the app shows what's new. Check by hand, reread the notes or
+turn the check off in the menu at the bottom of the sidebar.
+
+Apart from that check, which includes no account or usage data, the app itself
+sends nothing anywhere: it reads local logs and configs, and runs your agent
+CLIs only when you start a chat, a run, a test or a sign-in.
 Chats and runs send your prompts to the model through those CLIs, as using
 them directly would. Themes (Eucalyptus, Claude, Breeze) and light or dark
 mode are in the menu at the bottom of the sidebar.
@@ -976,6 +985,15 @@ openroute stats         # runs, DONE rate, minutes, tokens by backend and kind (
 openroute stats --all   # every project
 openroute instructions  # text to paste into CLAUDE.md / AGENTS.md telling an agent how to delegate
 ```
+
+### Release notes and update notices
+
+`openroute changelog` shows the installed version's release notes. Use
+`openroute changelog VERSION` for a specific release (with or without `v`),
+or `openroute changelog --all` for every release.
+
+In a terminal, openroute checks for new releases and can print a notice on
+stderr at most once a day. Set `OPENROUTE_NO_UPDATE_CHECK=1` to disable it.
 
 ## Tests
 

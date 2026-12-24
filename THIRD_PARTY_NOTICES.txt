@@ -81,6 +81,7 @@ SOFTWARE.
 
 ================================================================================
 Go standard library and runtime
+golang.org/x/mod
 golang.org/x/net
 golang.org/x/sync
 golang.org/x/sys

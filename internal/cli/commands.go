@@ -2,9 +2,13 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"openrouting/internal/changelog"
+	"openrouting/internal/update"
 )
 
 // noArgs refuses positional arguments.
@@ -157,6 +161,7 @@ func (a *app) commands() []*cobra.Command {
 
 	return []*cobra.Command{
 		initCmd,
+		a.changelogCommand(),
 		simple("doctor", "check config, backends and graphify", cmdDoctor),
 		simple("kinds", "list task kinds and their routes", cmdKinds),
 		configCmd,
@@ -176,6 +181,50 @@ func (a *app) commands() []*cobra.Command {
 		a.keyCommand(),
 		a.tuiCommand(),
 	}
+}
+
+func (a *app) changelogCommand() *cobra.Command {
+	var all bool
+	cmd := &cobra.Command{
+		Use: "changelog [VERSION]", Short: "show release notes",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if all && len(args) > 0 {
+				return fmt.Errorf("--all cannot be combined with VERSION")
+			}
+			return cobra.MaximumNArgs(1)(cmd, args)
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.do(func() (int, error) {
+				var entries []changelog.Entry
+				if all {
+					entries = changelog.Entries()
+					slices.SortStableFunc(entries, func(a, b changelog.Entry) int {
+						order, _ := update.Compare(b.Version, a.Version)
+						return order
+					})
+				} else {
+					version := Version
+					if len(args) > 0 {
+						version = strings.TrimPrefix(args[0], "v")
+					}
+					entry, ok := changelog.For(version)
+					if !ok {
+						return 1, fmt.Errorf("no changelog for version %q; --all lists available versions", version)
+					}
+					entries = []changelog.Entry{entry}
+				}
+				for i, entry := range entries {
+					if i > 0 {
+						fmt.Fprintln(Stdout)
+					}
+					fmt.Fprintf(Stdout, "openroute %s (%s)\n\n%s\n", entry.Version, entry.Date, entry.Notes)
+				}
+				return 0, nil
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "show all releases")
+	return cmd
 }
 
 func contains(list []string, s string) bool {

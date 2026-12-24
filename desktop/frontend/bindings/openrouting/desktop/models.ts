@@ -402,6 +402,20 @@ export interface TurnChange {
     "review": string;
 }
 
+export interface UpdateRelease {
+    "Version": string;
+    "Date": string;
+    "Notes": string;
+    "URL": string;
+}
+
+export interface UpdateStatus {
+    "Current": string;
+    "Releases": UpdateRelease[] | null;
+    "CanInstall": boolean;
+    "Blocked": string;
+}
+
 export interface UsageQuery {
     "From": string;
     "To": string;

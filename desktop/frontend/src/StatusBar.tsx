@@ -10,9 +10,11 @@ import { errorText, timeAgo } from './format'
 
 // StatusBar shows what is running across every project: the same chats and
 // run the Sessions page's Live tab lists, read from the same services.
-export default function StatusBar({ onOpenChat, onPage }: {
+export default function StatusBar({ onOpenChat, onPage, updateVersion, onUpdate }: {
   onOpenChat: (root: string, chatID: string) => Promise<boolean>
   onPage: (page: Page) => void
+  updateVersion?: string
+  onUpdate: () => void
 }) {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [run, setRun] = useState<RunSnapshot | null>(null)
@@ -128,6 +130,8 @@ export default function StatusBar({ onOpenChat, onPage }: {
     {api?.Running && <button type="button" className="status-item" onClick={() => onPage('api')}>
       <span className="status-dot" data-live="true" aria-hidden="true" />API :{api.Port}{api.Active > 0 ? ` · ${api.Active} running` : ''}
     </button>}
+    {updateVersion && <button type="button" className="status-item status-update" aria-haspopup="dialog"
+      onClick={onUpdate}>Update to {updateVersion}</button>}
     <button type="button" className="status-item" onClick={() => onPage('sessions')}>Sessions</button>
 
     {open && count > 0 && <div className="status-popover" role="dialog" aria-label="Running now">
