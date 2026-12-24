@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>openroute: route coding tasks to the agent CLIs you already pay for</title>
+  <meta name="description" content="openroute hands each coding task to Claude Code, Codex or opencode, under the subscriptions you already have, and checks the work before it counts as done. Free, local, one binary.">
+  <meta name="theme-color" content="#0b0f0d">
+  <meta property="og:title" content="openroute">
+  <meta property="og:description" content="Every agent you pay for, one router. Verified results, the right model per task, failover through limits.">
+  <meta property="og:image" content="/appicon.png">
+  <link rel="icon" href="/glyph.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-row">
+      <a class="brand" href="#top" aria-label="openroute home">
+        <img src="/glyph.svg" alt="" width="26" height="26">
+        <span>openroute</span>
+      </a>
+      <nav aria-label="Main">
+        <ul class="nav-links">
+          <li><a href="#verify">Verification</a></li>
+          <li><a href="#routing">Routing</a></li>
+          <li><a href="#failover">Failover</a></li>
+          <li><a href="#api">API</a></li>
+          <li><a href="#policy">Policy</a></li>
+          <li><a href="#desktop">Desktop</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn ghost" href="https://github.com/SourcedBytes/OpenSync">GitHub</a>
+        <a class="btn primary" href="#get">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Free and local · Windows, macOS, Linux</p>
+          <h1>Every agent you pay for. <span class="accent">One router.</span></h1>
+          <p class="lede">openroute hands each coding task to Claude Code, Codex or opencode, under the subscriptions you already have. It picks the agent and model for the task, falls back when one hits a limit, and checks the work before it counts as done.</p>
+          <div class="cta-row">
+            <a class="btn primary big" id="hero-download" href="#get">Download for your OS</a>
+            <a class="btn ghost big" href="https://github.com/SourcedBytes/OpenSync#readme">Read the docs</a>
+          </div>
+          <dl class="facts">
+            <div><dt>agent CLIs</dt><dd>3</dd></div>
+            <div><dt>release builds</dt><dd>6</dd></div>
+            <div><dt>binary</dt><dd>1</dd></div>
+            <div><dt>cloud accounts needed</dt><dd>0</dd></div>
+          </dl>
+        </div>
+        <figure class="route-map" aria-label="A brief goes into openroute, which routes it to Claude Code first and falls back to Codex or opencode">
+          <svg viewBox="0 0 520 420" role="img" aria-hidden="true">
+            <defs>
+              <linearGradient id="g-path" x1="0" x2="1">
+                <stop offset="0" stop-color="#6fb08f" stop-opacity=".1"/>
+                <stop offset="1" stop-color="#6fb08f"/>
+              </linearGradient>
+            </defs>
+            <g class="lines">
+              <path class="line live" d="M110 210 C190 210 190 210 250 210"/>
+              <path class="line live" d="M290 210 C350 210 360 90 420 90"/>
+              <path class="line" d="M290 210 C350 210 360 210 420 210"/>
+              <path class="line" d="M290 210 C350 210 360 330 420 330"/>
+              <path class="line pulse" d="M110 210 C190 210 190 210 250 210"/>
+              <path class="line pulse late" d="M290 210 C350 210 360 90 420 90"/>
+            </g>
+            <g class="node brief"><rect x="18" y="172" width="96" height="76" rx="14"/><text x="66" y="204">brief</text><text class="sub" x="66" y="226">code · review</text></g>
+            <g class="node hub"><circle cx="270" cy="210" r="40"/><text x="270" y="215">or</text></g>
+            <g class="node agent on"><rect x="420" y="62" width="88" height="56" rx="12"/><text x="464" y="86">claude</text><text class="sub" x="464" y="104">opus · DONE</text></g>
+            <g class="node agent"><rect x="420" y="182" width="88" height="56" rx="12"/><text x="464" y="206">codex</text><text class="sub" x="464" y="224">fallback</text></g>
+            <g class="node agent"><rect x="420" y="302" width="88" height="56" rx="12"/><text x="464" y="326">opencode</text><text class="sub" x="464" y="344">fallback</text></g>
+          </svg>
+          <figcaption>The route for each kind of task is yours to set. openroute moves down it when an agent is missing, signed out or out of quota.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" aria-label="Works with">
+      <div class="wrap band-row">
+        <span>Works with the CLIs you already use</span>
+        <ul>
+          <li>Claude Code</li>
+          <li>Codex</li>
+          <li>opencode</li>
+          <li>Graphify</li>
+          <li>OpenTelemetry</li>
+          <li>OpenAI SDKs</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="feature" id="kinds">
+      <div class="wrap split">
+        <div>
+          <h2>Describe the task once. openroute picks who does it.</h2>
+          <p>Each task has a kind: code, review, architect or debug. Each kind has a route, an ordered list of agents and accounts. Every run gets the same guard rails: a size-limited brief, a time limit, a required <code>STATUS:</code> report, a run ledger, and project notes that never leak into another repo.</p>
+          <ul class="ticks">
+            <li>Several Claude or Codex accounts, each with its own login folder</li>
+            <li>Read-only kinds cannot edit files or run git</li>
+            <li>Code-graph context from Graphify, built locally with no model call</li>
+          </ul>
+        </div>
+        <div class="term" role="img" aria-label="Terminal running openroute run code">
+          <div class="term-bar"><i></i><i></i><i></i><span>terminal</span></div>
+<pre><span class="p">$</span> openroute run code brief.txt
+<span class="dim">openroute: preflight: complexity medium, risk low -&gt; medium tier (confidence 0.85): claude(sonnet) -&gt; codex</span>
+<span class="dim">openroute: claude finished: STATUS DONE in 94.2s (input=41210, output=3120)</span>
+<span class="ok">PASS</span>  [code] go test ./... (exit 0, 38.4s)
+<span class="ok">PASS</span>  [code] go vet ./... (exit 0, 4.1s)
+<span class="dim">evidence: 3 citations, all found; 2 files changed (+48 -6)</span>
+STATUS: DONE</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="verify">
+      <div class="wrap split reverse">
+        <div>
+          <h2>An agent saying DONE is a claim. openroute checks it.</h2>
+          <p>Give a kind its verification suites, such as tests, lint or a security scan, and they run after every DONE report. If one fails, the run is <strong>unverified</strong> and exits 5. Evidence lines are checked too: every <code>path:line</code> an agent cites must exist in the project.</p>
+          <ul class="ticks">
+            <li><code>openroute verify</code> runs any suite on its own</li>
+            <li>The ledger keeps every check, the failure class and the files changed</li>
+            <li>Optional strict evidence turns a bad citation into a failed run</li>
+          </ul>
+        </div>
+        <div class="term" role="img" aria-label="A run that reported DONE but failed a check">
+          <div class="term-bar"><i></i><i></i><i></i><span>terminal</span></div>
+<pre><span class="dim">openroute: codex finished: STATUS DONE in 61.0s</span>
+<span class="ok">PASS</span>  [lint] npm run lint (exit 0, 6.2s)
+<span class="bad">FAIL</span>  [test] npm test (exit 1, 22.9s)
+      <span class="dim">expected 3 rows, got 2</span>
+<span class="dim">evidence: 1 citation, 1 not found (src/db.ts:88 is past the end)</span>
+<span class="warn">UNVERIFIED</span>  exit 5</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="routing">
+      <div class="wrap split">
+        <div>
+          <h2>Cheap models for small fixes, strong ones where it matters.</h2>
+          <p><code>openroute preflight</code> sizes a brief before any model sees it. It looks at the files the brief names, the working tree's diff, nearby tests, security and data-loss wording, the code graph and how this kind of task went before. It then picks a tier and the checks to run, and says why.</p>
+          <ul class="ticks">
+            <li>A failed check retries on a stronger model, with the failed output and diff, not the whole conversation</li>
+            <li>Similar briefs from your labelled set, found by a local index</li>
+            <li>A classifier model is asked only when preflight is unsure</li>
+            <li>Score every change against your own dataset with <code>eval routing</code></li>
+          </ul>
+        </div>
+        <div class="panel tiers" aria-label="Preflight result">
+          <div class="panel-head"><span>preflight</span><span class="chip">confidence 0.85</span></div>
+          <div class="tier-row"><span>complexity</span><b>high</b></div>
+          <div class="tier-row"><span>risk</span><b>medium</b></div>
+          <ol class="tier-scale" aria-label="Model tier">
+            <li>cheap<small>haiku</small></li>
+            <li>medium<small>sonnet</small></li>
+            <li class="on">strong<small>opus</small></li>
+            <li>strongest<small>opus</small></li>
+          </ol>
+          <ul class="reasons">
+            <li>crosses 4 packages</li>
+            <li>asks for broad work (refactor)</li>
+            <li>touches security-sensitive code (auth, session)</li>
+            <li>adds the security suite for security-sensitive work</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="failover">
+      <div class="wrap split reverse">
+        <div>
+          <h2>Out of quota at 4pm? The next account takes over.</h2>
+          <p>Runs move down their route when an agent is missing, signed out, rate limited or out of quota. Chats in the desktop app do the same: the next account picks up with the last turns of the conversation and answers the message, and the chat shows who took over and why.</p>
+          <ul class="ticks">
+            <li>Mix Claude Code and Codex accounts in one fallback list</li>
+            <li>A chat that edits files hands over only if the failed turn changed nothing, or once you confirm</li>
+            <li>Every failure is classed: quota, rate limit, sign-in, timeout</li>
+          </ul>
+        </div>
+        <div class="panel accounts" aria-label="Accounts in a fallback list">
+          <div class="panel-head"><span>chat · read only</span><span class="chip">failover on</span></div>
+          <ul>
+            <li class="down"><span class="dot"></span>claude<small>hit its usage limit</small></li>
+            <li class="up"><span class="dot"></span>codex-2<small>took over · answering</small></li>
+            <li><span class="dot"></span>claude-work<small>next in line</small></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="api">
+      <div class="wrap split">
+        <div>
+          <h2>Point any OpenAI client at your own machine.</h2>
+          <p><code>openroute serve</code> runs an OpenAI-compatible API on localhost, backed by your signed-in Claude Code and Codex accounts. Scripts, SDKs and editors with a custom endpoint can use the subscriptions you already have. The desktop app doesn't need to be open.</p>
+          <ul class="ticks">
+            <li><code>/v1/models</code> and <code>/v1/chat/completions</code>, with streaming</li>
+            <li>Local API keys, created and revoked with <code>openroute key</code></li>
+          </ul>
+        </div>
+        <div class="term" role="img" aria-label="Calling the local API with curl">
+          <div class="term-bar"><i></i><i></i><i></i><span>terminal</span></div>
+<pre><span class="p">$</span> openroute key create my-script
+<span class="p">$</span> openroute serve
+<span class="dim">listening on http://127.0.0.1:8787/v1</span>
+
+<span class="p">$</span> curl 127.0.0.1:8787/v1/chat/completions \
+    -H "Authorization: Bearer $KEY" \
+    -d '{"model": "claude/sonnet",
+         "messages": [{"role": "user", "content": "hi"}]}'</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="feature" id="policy">
+      <div class="wrap">
+        <div class="center-head">
+          <h2>Guard rails your team sets once.</h2>
+          <p>An organization policy file sits outside every project's config, so no repo can loosen it. Every run gets a decision before anything executes, and every decision lands in an audit log.</p>
+        </div>
+        <ul class="grid">
+          <li><b>Approved models</b><span>Allowlists for backends and models; other route steps are skipped.</span></li>
+          <li><b>Daily budgets</b><span>Stop once today's runs cost what you allow.</span></li>
+          <li><b>Human approval</b><span>Require <code>--approve</code> for runs that edit files or score high risk.</span></li>
+          <li><b>Secret filtering</b><span>Keys, tokens and passwords are redacted from prompts, or the run is blocked.</span></li>
+          <li><b>Project permissions</b><span>Choose which repos may run at all, and which may edit files.</span></li>
+          <li><b>Audit log</b><span>One line per decision. Prompts are never logged.</span></li>
+          <li><b>Retention</b><span>Drop run history older than you keep.</span></li>
+          <li><b>Tracing</b><span>Opt-in OpenTelemetry traces of runs and checks, with no prompt text.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="feature" id="desktop">
+      <div class="wrap">
+        <div class="center-head">
+          <h2>Chat and cockpit, side by side.</h2>
+          <p>Chat with Claude Code or Codex inside a project, read-only or with edit rights, and review each turn's diff. The Sessions cockpit shows everything running across projects, and Usage shows tokens per day for every account.</p>
+        </div>
+        <div class="window" aria-label="Illustration of the desktop app">
+          <div class="win-bar"><i></i><i></i><i></i><span>openroute</span></div>
+          <div class="win-body">
+            <aside class="win-side">
+              <b>Projects</b>
+              <span class="on">acme-app</span><span>billing-api</span><span>docs-site</span>
+              <b>Pages</b>
+              <span class="on">Chat</span><span>Sessions</span><span>Usage</span><span>History</span><span>Routes</span>
+            </aside>
+            <div class="win-chat">
+              <div class="msg you">Why does the export button do nothing on Safari?</div>
+              <div class="msg agent"><span class="tool">read src/export.ts · grep "download"</span>Safari blocks <code>a.click()</code> on a detached link. The fix appends it to the page first, in <code>src/export.ts:42</code>.</div>
+              <div class="msg agent small"><span class="tool">edit src/export.ts (+3 -1)</span>Done. Review the change in the right panel.</div>
+              <div class="composer">Reply… <span class="chips"><span>sonnet</span><span>41k / 300k</span></span></div>
+            </div>
+            <aside class="win-diff">
+              <b>Changes</b>
+              <code class="del">-  link.click()</code>
+              <code class="add">+  document.body.append(link)</code>
+              <code class="add">+  link.click()</code>
+              <code class="add">+  link.remove()</code>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="get" id="get">
+      <div class="wrap">
+        <div class="center-head">
+          <h2>Bring your own agents. Install in a minute.</h2>
+          <p>You need at least one agent CLI signed in: Claude Code, Codex or opencode. openroute is free and runs only on your machine.</p>
+        </div>
+        <div class="downloads">
+          <div class="dl-card">
+            <h3>Desktop app</h3>
+            <ul class="dl-list" id="desktop-downloads">
+              <li><a data-asset="openroute-desktop-windows-amd64.exe" href="#">Windows x64</a></li>
+              <li><a data-asset="openroute-desktop-windows-arm64.exe" href="#">Windows ARM64</a></li>
+              <li><a data-asset="openroute-desktop-darwin-universal.zip" href="#">macOS (Apple silicon and Intel)</a></li>
+              <li><a data-asset="openroute-desktop-linux-amd64.tar.gz" href="#">Linux x64</a></li>
+              <li><a data-asset="openroute-desktop-linux-arm64.tar.gz" href="#">Linux ARM64</a></li>
+            </ul>
+          </div>
+          <div class="dl-card wide">
+            <h3>Command line</h3>
+            <div class="tabs" role="tablist" aria-label="Install command">
+              <button role="tab" id="tab-unix" aria-controls="cmd-unix" aria-selected="true">macOS / Linux</button>
+              <button role="tab" id="tab-win" aria-controls="cmd-win" aria-selected="false" tabindex="-1">Windows</button>
+            </div>
+            <div class="cmd" id="cmd-unix" role="tabpanel" aria-labelledby="tab-unix">
+<pre><code>os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; esac
+curl -fsSL -o openroute "https://github.com/SourcedBytes/OpenSync/releases/latest/download/openroute-$os-$arch"
+chmod +x openroute &amp;&amp; sudo mv openroute /usr/local/bin/</code></pre>
+              <button class="copy" type="button">Copy</button>
+            </div>
+            <div class="cmd" id="cmd-win" role="tabpanel" aria-labelledby="tab-win" hidden>
+<pre><code>$dir = "$env:LOCALAPPDATA\Programs\openroute"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Invoke-WebRequest https://github.com/SourcedBytes/OpenSync/releases/latest/download/openroute-windows-amd64.exe -OutFile "$dir\openroute.exe"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")</code></pre>
+              <button class="copy" type="button">Copy</button>
+            </div>
+            <p class="small-note">Then run <code>openroute init</code> in a project and <code>openroute doctor</code> to check your agents. Checksums are in each release's <code>SHA256SUMS.txt</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top"><img src="/glyph.svg" alt="" width="24" height="24"><span>openroute</span></a>
+        <p>Routes coding tasks to the agent CLIs you already pay for.</p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <a href="#verify">Verification</a><a href="#routing">Routing</a><a href="#failover">Failover</a><a href="#api">Local API</a><a href="#policy">Policy</a>
+      </div>
+      <div>
+        <h4>Get it</h4>
+        <a href="https://github.com/SourcedBytes/OpenSync/releases/latest">Latest release</a>
+        <a href="#get">Install</a>
+        <a href="https://github.com/SourcedBytes/OpenSync#readme">Documentation</a>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <a href="https://github.com/SourcedBytes/OpenSync">GitHub</a>
+        <a href="https://github.com/SourcedBytes/OpenSync/issues">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
