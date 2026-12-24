@@ -239,6 +239,10 @@ func ExitMeaning(code int, cancelled bool) string {
 		return "no STATUS report"
 	case runner.ExitAllUnavailable:
 		return "every backend was unavailable"
+	case runner.ExitUnverified:
+		return "DONE, but a verification check failed"
+	case runner.ExitPolicy:
+		return "not allowed by the policy"
 	case runner.ExitTimeout:
 		return "time limit reached"
 	case runner.ExitInterrupted:

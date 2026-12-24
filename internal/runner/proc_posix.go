@@ -21,6 +21,13 @@ func prepare(cmd *exec.Cmd) *platState {
 
 func afterStart(p *proc) error { return nil }
 
+// shellCommand is /bin/sh -c command; POSIX needs no raw command line.
+func shellCommand(command string) ([]string, string) {
+	return []string{"/bin/sh", "-c", command}, ""
+}
+
+func setCmdLine(cmd *exec.Cmd, cmdLine string) {}
+
 func killTree(p *proc) {
 	pid := p.cmd.Process.Pid
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {

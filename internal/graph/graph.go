@@ -52,6 +52,11 @@ func Context(question, cwd string, budget int64) (string, string) {
 	env := append(os.Environ(), "GRAPHIFY_BACKEND=none") // never call an LLM
 
 	section, problem, err := query(exe, git, root, env, question, budget)
+	if err == nil && section != "" {
+		var s Signals
+		Provenance(root, &s)
+		section = strings.Replace(section, Header+"\n", Header+"\n\n"+ProvenanceLine(s)+"\n", 1)
+	}
 	if err != nil {
 		if errors.Is(err, sh.ErrTimeout) {
 			return "", "graphify timed out"

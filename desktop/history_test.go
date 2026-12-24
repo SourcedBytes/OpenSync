@@ -35,7 +35,7 @@ not JSON
 		{
 			ProjectID: "alpha", ProjectName: "Alpha", Time: "2026-12-11T10:20:09", Kind: "code", Backend: "codex-2",
 			Outcome: "done", Status: "DONE", Seconds: 129.7, TokenTotal: 40729, TokenText: "40,729 tokens",
-			Fallbacks: []string{"claude:unavailable"},
+			Fallbacks: []string{"claude:unavailable"}, Result: "DONE",
 		},
 		{
 			ProjectID: "alpha", ProjectName: "Alpha", Time: "2026-12-10T10:20:09", Kind: "review", Fallbacks: []string{},
@@ -59,5 +59,35 @@ not JSON
 	}
 	if _, err := h.AddNote("unknown", "Do not write"); err == nil || err.Error() != "unknown project" {
 		t.Errorf("AddNote on unknown ID error = %v; want unknown project", err)
+	}
+}
+
+func TestHistoryEvidence(t *testing.T) {
+	tmp := t.TempDir()
+	dir := filepath.Join(tmp, "p")
+	os.Mkdir(dir, 0o755)
+	line := `{"time":"2026-12-17T10:00:00","kind":"code","backend":"claude","outcome":"unverified","status":"DONE","exit":5,` +
+		`"failure":"unverified","verified":false,` +
+		`"verification":{"passed":false,"checks":[{"suite":"code","command":"go test ./...","passed":false,"exit":1,"seconds":2.5,"output":"FAIL x"},` +
+		`{"suite":"code","command":"go vet ./...","passed":true,"exit":0,"seconds":1}]},` +
+		`"evidence":{"citations":[{"cite":"a.go:3","path":"a.go","ok":true},{"cite":"b.go:9","path":"b.go","ok":false,"problem":"no such file"}],` +
+		`"changes":[{"path":"a.go","status":" M","added":3,"removed":1},{"path":"bin.dat","status":"??","added":null,"removed":null,"preexisting":true}]}}`
+	os.WriteFile(filepath.Join(dir, "runs.jsonl"), []byte(line+"\n"), 0o644)
+	runs := (&HistoryService{dir: func() string { return tmp }}).Runs("")
+	if len(runs) != 1 {
+		t.Fatal(runs)
+	}
+	r := runs[0]
+	if r.Result != "UNVERIFIED" || r.Failure != "unverified" || r.Verified == nil || *r.Verified {
+		t.Fatalf("%+v", r)
+	}
+	if len(r.Checks) != 2 || r.Checks[0].Passed || *r.Checks[0].Exit != 1 || r.Checks[0].Output != "FAIL x" || !r.Checks[1].Passed {
+		t.Fatalf("%+v", r.Checks)
+	}
+	if len(r.Citations) != 2 || !r.Citations[0].OK || r.Citations[1].Problem != "no such file" {
+		t.Fatalf("%+v", r.Citations)
+	}
+	if len(r.Changes) != 2 || *r.Changes[0].Added != 3 || r.Changes[1].Added != nil || !r.Changes[1].Preexisting {
+		t.Fatalf("%+v", r.Changes)
 	}
 }

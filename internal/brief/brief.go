@@ -31,7 +31,7 @@ Rules for this run:
 
 End with exactly this report:
 STATUS: DONE | BLOCKED | BUDGET_EXHAUSTED
-EVIDENCE: the outputs, diffs or file:line citations named in 'Evidence required'
+EVIDENCE: the outputs, diffs or file:line citations named in 'Evidence required' (cite files as path:line from the project root; openroute checks that each one exists)
 ASSUMPTIONS: any assumptions you made, or none
 BLOCKERS: what stopped you, or none`
 
@@ -103,6 +103,23 @@ func Assemble(brief, mode, knowledge, graph string) string {
 		parts = append(parts, g)
 	}
 	return strings.Join(parts, "\n\n") + "\n"
+}
+
+// VerifyNote tells the agent which checks openroute runs after it reports
+// DONE; "" when there are none.
+func VerifyNote(commands []string) string {
+	if len(commands) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("## Verification\n\n")
+	b.WriteString("After you report STATUS: DONE, openroute runs these checks in the project root. " +
+		"The run only counts as done if every one passes, so run them yourself before you report DONE " +
+		"and put their output under EVIDENCE:\n")
+	for _, c := range commands {
+		b.WriteString("- `" + c + "`\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // StatusOf returns DONE, BLOCKED or BUDGET_EXHAUSTED from the report, or "".

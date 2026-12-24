@@ -1,4 +1,4 @@
-import type { ChatState, Event, Turn, Usage } from '../bindings/openrouting/internal/chat/models'
+import type { Chat, ChatState, Event, Turn, Usage } from '../bindings/openrouting/internal/chat/models'
 
 export function isAuthError(text: string): boolean {
   return /\b(?:not logged in|please run \/login|401|unauthorized|missing bearer|invalid api key|authentication|login required)\b/i.test(text)
@@ -97,6 +97,22 @@ export function outcomeLabel(outcome: string): string {
     case '': return 'Running'
     default: return outcome
   }
+}
+
+const failoverReasons: Record<string, string> = {
+  quota: 'hit its usage limit', rate_limit: 'was rate limited', auth: 'lost its sign-in', provider_error: 'had a provider outage',
+}
+
+// failoverNotice describes the chat's latest handoff: who took over, or who
+// waits for the user's confirmation. null when no account has taken over.
+export function failoverNotice(chat: Pick<Chat, 'handoffs'>): { text: string; pending: boolean } | null {
+  const last = chat.handoffs?.[chat.handoffs.length - 1]
+  if (!last) return null
+  const why = failoverReasons[last.reason] ?? `failed (${last.reason})`
+  if (last.pending) {
+    return { text: `${last.from} ${why}. ${last.to} can take over, but ${last.blocked || 'this needs your confirmation'}. Check the files first.`, pending: true }
+  }
+  return { text: `${last.to} took over from ${last.from}, which ${why}.`, pending: false }
 }
 
 export function chatTitle(chat: { title: string }): string {

@@ -16,17 +16,21 @@ import (
 	"openrouting/internal/brief"
 	"openrouting/internal/config"
 	"openrouting/internal/configedit"
+	"openrouting/internal/evidence"
 	"openrouting/internal/graph"
 	"openrouting/internal/ledger"
 	"openrouting/internal/ojson"
+	"openrouting/internal/policy"
 	"openrouting/internal/projects"
 	"openrouting/internal/py"
 	"openrouting/internal/runner"
 	"openrouting/internal/sh"
+	"openrouting/internal/telemetry"
+	"openrouting/internal/verify"
 )
 
 // Version is the openroute version.
-const Version = "0.8.0"
+const Version = "0.9.0"
 
 // Stdout, Stderr and Stdin can be swapped in tests.
 var (
@@ -229,6 +233,8 @@ func cmdDoctor(cwd string) (int, error) {
 			out("[skip] graphify not installed: architect briefs go without graph context (pip install graphifyy)")
 		}
 	}
+	out("%s", verifyDoctorLine(cfg))
+	out("%s", policyDoctorLine())
 	out("note: login and quota are only checked when a run starts; a backend that is out of quota falls back to the next one in the route.")
 	if ok {
 		return 0, nil
@@ -294,6 +300,10 @@ type runArgs struct {
 	backend, model          *string
 	ttl                     int
 	dryRun, noKnow, noGraph bool
+	noVerify                bool
+	// preflight forces dynamic routing on (true) or off (false); nil follows routing.preflight.enabled.
+	preflight *bool
+	approve   bool // a person approved this run, for policy.approval
 }
 
 func cmdRun(cwd string, a runArgs) (int, error) {
@@ -316,6 +326,12 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 		return 1, err
 	}
+	pol, err := policy.Load(config.Home())
+	if err != nil {
+		errf("%v (fix or remove the policy file; runs are refused while it is broken)", err)
+		return ExitPolicy, nil
+	}
+	pol.Tighten(cfg)
 	kinds, backends := cfg.Obj("kinds"), cfg.Obj("backends")
 	kind := kinds.Obj(a.kind)
 	if !kinds.Has(a.kind) || kind == nil {
@@ -384,10 +400,52 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		}
 	}
 	mode := ojson.Str(kind.Val("mode"))
+	decision := decideRoute(a, project, cfg, cwd, text, route, pol)
+	route = decision.route
+	suites := verify.KindSuites(cfg, kind)
+	if decision.pf != nil {
+		suites = decision.pf.Verification
+	}
+	var checks []verify.Check
+	if !a.noVerify {
+		checks, err = verify.Plan(cfg, suites)
+		if err != nil {
+			errf("%s", err)
+			return runner.ExitUsage, nil
+		}
+	}
 	prompt := brief.Assemble(text, mode, knowledge, graphText)
+	if len(checks) > 0 {
+		var cmds []string
+		for _, c := range checks {
+			cmds = append(cmds, c.Command)
+		}
+		prompt = strings.TrimRight(prompt, "\n") + "\n\n" + brief.VerifyNote(cmds) + "\n"
+	}
+
+	risk := ""
+	if decision.pf != nil {
+		risk = decision.pf.Risk
+	}
+	var policyRec *ojson.Object
+	var allowed bool
+	route, prompt, policyRec, allowed = policyGate(pol, a, project, mode, risk, prompt, route)
+	if !allowed {
+		return ExitPolicy, nil
+	}
+	decision.route = route
 
 	if a.dryRun {
 		out("# project: %s\n# kind: %s [%s]\n# route: %s", project.ID, a.kind, mode, routeString(route))
+		if pol != nil {
+			out("# policy: allowed (%s)", pol.Source)
+		}
+		if pf := decision.pf; pf != nil {
+			out("# preflight: complexity %s, risk %s, tier %s, confidence %.2f", pf.Complexity, pf.Risk, decision.tier, pf.Confidence)
+		}
+		if len(checks) > 0 {
+			out("# verify: %s (%d checks)", strings.Join(suites, ", "), len(checks))
+		}
 		out("# prompt: %d bytes\n", len(prompt))
 		out("%s", prompt)
 		return 0, nil
@@ -397,7 +455,114 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 	if ttl == 0 {
 		ttl = int(intOf(limits.Val("ttl_seconds")))
 	}
-	code, attempts := runner.Run(cfg, a.kind, prompt, cwd, route, ttl, nil)
+	root := project.Root
+	if root == "" {
+		root = cwd
+	}
+	runStart := time.Now()
+	var before map[string]bool
+	if mode == "write" {
+		before, _ = evidence.Snapshot(root)
+	}
+	esc := escalationConfig(cfg)
+	var ev *evidence.Report
+	var report *verify.Report
+	var all []runner.Attempt
+	escalations := []any{}
+	runPrompt, runRoute, tier := prompt, route, decision.tier
+	code := 0
+	for round := 0; ; round++ {
+		var attempts []runner.Attempt
+		code, attempts = runner.Run(cfg, a.kind, runPrompt, cwd, runRoute, ttl, nil)
+		printOutcome(attempts, backends)
+		ev, report = nil, nil
+		if len(attempts) > 0 {
+			last := &attempts[len(attempts)-1]
+			if last.Outcome == "done" {
+				ev, code = checkEvidence(last, root, before, mode == "write", cfg, code)
+			}
+			if len(checks) > 0 && last.Status == "DONE" && (last.Outcome == "done" || last.Outcome == "unverified") {
+				report, code = gate(checks, project, cwd, cfg, last, code)
+			}
+		}
+		all = append(all, attempts...)
+		if !esc.enabled || report == nil || report.Passed || round >= esc.maxAttempts || len(attempts) == 0 {
+			break
+		}
+		last := &attempts[len(attempts)-1]
+		step, e, why, ok := nextStep(cfg, esc, last, report, tier, round)
+		if ok {
+			if deny := pol.StepAllowed(step.Str("backend"), modelOf(step)); deny != "" {
+				ok, why = false, "the policy does not allow "+e.to+": "+deny
+			}
+		}
+		if !ok {
+			errf("not escalating: %s", why)
+			break
+		}
+		errf("escalating after a %s failure (%s): %s -> %s", e.kind, e.policy, e.from, e.to)
+		escalations = append(escalations, e.json())
+		if e.tier != "" {
+			tier = e.tier
+		}
+		runPrompt = escalationPrompt(prompt, last, report, root, mode == "write")
+		if pol != nil {
+			var found []string
+			runPrompt, found = pol.Filter(runPrompt)
+			if len(found) > 0 {
+				errf("policy: redacted from the escalation prompt: %s", strings.Join(found, ", "))
+			}
+		}
+		runRoute = []*ojson.Object{step}
+	}
+	attempts := all
+	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
+	if len(escalations) > 0 {
+		entry.Set("escalations", escalations)
+	}
+	if policyRec != nil {
+		entry.Set("policy", policyRec)
+	}
+	if ev != nil {
+		entry.Set("evidence", ev.JSON())
+	}
+	entry.Set("routing", decision.entry(a))
+	entry.Set("context", contextEntry(len(text), len(knowledge), len(graphText), len(prompt)))
+	traceRun(telemetry.Run{Project: project.ID, Kind: a.kind, Mode: mode, BriefBytes: len(text), PromptBytes: len(prompt),
+		Start: runStart, Exit: code, Attempts: attempts, Evidence: ev, Report: report}, backends)
+	if report != nil {
+		entry.Set("verified", report.Passed)
+		entry.Set("verification", report.LedgerJSON())
+	}
+	f, err := os.OpenFile(project.RunsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err == nil {
+		_, err = f.WriteString(ojson.Marshal(entry) + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		errf("could not write the run ledger: %v", err)
+	}
+	if n, err := pol.Prune(project.RunsPath(), time.Now()); err != nil {
+		errf("could not apply the ledger retention: %v", err)
+	} else if n > 0 {
+		errf("policy: dropped %d ledger lines older than %d days", n, pol.Retention.LedgerDays)
+	}
+	return code, nil
+}
+
+// modelOf is a route step's model, or "" for the backend's default.
+func modelOf(step *ojson.Object) string {
+	if ojson.Truthy(step.Val("model")) {
+		return step.Str("model")
+	}
+	return ""
+}
+
+// printOutcome prints the last attempt's text (for non-text backends) and a
+// one-line result on stderr.
+func printOutcome(attempts []runner.Attempt, backends *ojson.Object) {
 	if len(attempts) > 0 {
 		last := attempts[len(attempts)-1]
 		output := "text"
@@ -410,7 +575,7 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 		switch last.Outcome {
 		case "timeout", "no_status", "missing", "unavailable", "failed":
 			if last.Reason != "" {
-				errf("%s", last.Reason)
+				errf("%s [%s]", last.Reason, runner.Classify(last))
 			}
 		case "done":
 			var tok []string
@@ -426,18 +591,96 @@ func cmdRun(cwd string, a runArgs) (int, error) {
 			errf("%s", msg)
 		}
 	}
-	entry := runner.LedgerEntry(a.kind, attempts, len(text), len(prompt), code)
-	f, err := os.OpenFile(project.RunsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err == nil {
-		_, err = f.WriteString(ojson.Marshal(entry) + "\n")
-		if cerr := f.Close(); err == nil {
-			err = cerr
+}
+
+// routingEntry is the ledger's record of how the route was chosen.
+func routingEntry(a runArgs, route []*ojson.Object) *ojson.Object {
+	o := ojson.NewObject()
+	selected := "route"
+	if a.backend != nil && *a.backend != "" {
+		selected = "user_backend"
+	} else if a.model != nil && *a.model != "" {
+		selected = "user_model"
+	}
+	o.Set("selected_by", selected)
+	steps := []any{}
+	for _, s := range route {
+		label := ojson.Str(s.Val("backend"))
+		if ojson.Truthy(s.Val("model")) {
+			label += ":" + ojson.Str(s.Val("model"))
+		}
+		steps = append(steps, label)
+	}
+	o.Set("route", steps)
+	return o
+}
+
+// contextEntry is the size of each part of the prompt, in bytes.
+func contextEntry(briefBytes, knowledgeBytes, graphBytes, promptBytes int) *ojson.Object {
+	o := ojson.NewObject()
+	o.Set("brief_bytes", briefBytes)
+	o.Set("knowledge_bytes", knowledgeBytes)
+	o.Set("graph_bytes", graphBytes)
+	o.Set("other_bytes", max(0, promptBytes-briefBytes-knowledgeBytes-graphBytes))
+	return o
+}
+
+// ledgerPaths is the runs.jsonl files for this project, or every project.
+func ledgerPaths(cwd string, all bool) ([]string, string, error) {
+	if all {
+		paths, _ := filepath.Glob(filepath.Join(projects.Dir(), "*", "runs.jsonl"))
+		sort.Strings(paths)
+		return paths, "all projects", nil
+	}
+	p, err := projects.Resolve(cwd, false)
+	if err != nil {
+		return nil, "", err
+	}
+	return []string{p.RunsPath()}, p.ID, nil
+}
+
+func cmdStatsRouting(cwd string, all, asJSON bool) (int, error) {
+	paths, scope, err := ledgerPaths(cwd, all)
+	if err != nil {
+		return 1, err
+	}
+	runs := ledger.Load(paths)
+	models := ledger.Routing(runs)
+	if asJSON {
+		o := ojson.NewObject()
+		o.Set("scope", scope)
+		o.Set("runs", len(runs))
+		list := []any{}
+		for _, m := range models {
+			list = append(list, m.JSON())
+		}
+		o.Set("models", list)
+		out("%s", ojson.MarshalIndent(o))
+		return 0, nil
+	}
+	if len(runs) == 0 {
+		out("no routed runs yet (%s)", scope)
+		return 0, nil
+	}
+	out("routing baseline: %d runs (%s)", len(runs), scope)
+	out("%-12s %-14s %5s %6s %8s %5s %5s %8s %10s %9s", "backend", "model", "runs", "done", "verified", "fb", "user", "avg s", "avg tok", "cost $")
+	for _, m := range models {
+		model := m.Model
+		if model == "" {
+			model = "(default)"
+		}
+		verified := "-"
+		if m.Verified > 0 {
+			verified = fmt.Sprintf("%d/%d", m.VerifiedPassed, m.Verified)
+		}
+		n := float64(m.Runs)
+		out("%-12s %-14s %5d %5.0f%% %8s %5d %5d %8.1f %10d %9.2f", m.Backend, model, m.Runs, 100*m.DoneRate(), verified,
+			m.Fallbacks, m.Overrides, m.Seconds/n, int64(m.Tokens/n), m.CostUSD)
+		if f := ledger.CountsText(m.FailureList()); f != "" {
+			out("%-12s   not done: %s", "", f)
 		}
 	}
-	if err != nil {
-		errf("could not write the run ledger: %v", err)
-	}
-	return code, nil
+	return 0, nil
 }
 
 func cmdStats(cwd string, all bool) (int, error) {
@@ -465,6 +708,9 @@ func cmdStats(cwd string, all bool) (int, error) {
 	out("%-10s %-10s %5s %5s %8s  tokens", "backend", "kind", "runs", "DONE", "minutes")
 	for _, g := range groups {
 		out("%-10s %-10s %5d %5d %8.1f  %s", ojson.Str(g.Backend), ojson.Str(g.Kind), g.Runs, g.Done, g.Seconds/60, g.TokenText())
+	}
+	if f := ledger.CountsText(ledger.FailureCounts(runs)); f != "" {
+		out("not done: %s", f)
 	}
 	return 0, nil
 }
@@ -562,7 +808,8 @@ const Instructions = "## Routing tasks with openroute\n" +
 	"- Project knowledge for this repo is added automatically. Record durable facts with\n" +
 	"  `openroute remember \"...\"`; never put another project's details in a brief.\n" +
 	"- Each run ends with `STATUS: DONE | BLOCKED | BUDGET_EXHAUSTED`. Exit codes: 0 done, 2 bad brief,\n" +
-	"  3 no STATUS report, 4 no backend available, 124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
+	"  3 no STATUS report, 4 no backend available, 5 DONE but a verification check failed (fix it, then rerun),\n" +
+	"  6 not allowed by the organization policy (do not work around it; tell the user), 124 time limit ({ttl}s; set `--ttl` lower for small tasks).\n" +
 	"- Read-only kinds cannot run git: put the diff in Context.\n" +
 	"- After a write run, check `git diff` and run the tests yourself before reporting it done; treat review and\n" +
 	"  architecture output as advice to verify.\n" +

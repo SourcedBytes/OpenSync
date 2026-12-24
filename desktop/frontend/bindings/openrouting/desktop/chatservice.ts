@@ -17,6 +17,14 @@ export function Accounts(root: string): $CancellablePromise<$models.ChatAccount[
     return $Call.ByID(3587362447, root);
 }
 
+/**
+ * ConfirmFailover lets the next account take over an edit chat whose failed
+ * turn changed files, once the user has looked at them.
+ */
+export function ConfirmFailover(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3470051495, id);
+}
+
 export function Delete(id: string): $CancellablePromise<void> {
     return $Call.ByID(1151225344, id);
 }

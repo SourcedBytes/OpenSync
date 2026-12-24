@@ -10,8 +10,54 @@
     "enabled": true,
     "budget": 800
   },
+  "verification": {
+    "ttl_seconds": 600,
+    "output_bytes": 4000,
+    "suites": {}
+  },
+  "evidence": {
+    "strict": false
+  },
+  "routing": {
+    "max_tier": "",
+    "escalation": {
+      "enabled": false,
+      "max_attempts": 2,
+      "on_verification_failure": "stronger_model",
+      "on_security_failure": "strongest_model",
+      "on_test_failure": "same_model_then_escalate"
+    },
+    "classifier": {
+      "enabled": false,
+      "backend": "",
+      "model": null,
+      "max_confidence": 0.7,
+      "ttl_seconds": 120
+    },
+    "semantic": {
+      "enabled": false,
+      "dataset": "",
+      "neighbours": 5,
+      "min_similarity": 0.35,
+      "min_neighbours": 2,
+      "min_agreement": 0.6
+    },
+    "preflight": {
+      "enabled": false,
+      "max_auto_confidence": 0.85,
+      "ambiguous_tier": "medium"
+    },
+    "models": {
+      "claude": {"cheap": "haiku", "medium": "sonnet", "strong": "opus", "strongest": "opus"},
+      "codex": {"cheap": "gpt-5.6-luna", "medium": "gpt-5.6-luna", "strong": "gpt-6-luna", "strongest": "gpt-6-luna"}
+    }
+  },
   "chat": {
     "budget": 300000,
+    "failover": {
+      "enabled": false,
+      "accounts": []
+    },
     "context_window": 200000,
     "tiers": {
       "claude": [

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Chat, ChatState, Event, TierState, Turn, Usage } from '../bindings/openrouting/internal/chat/models'
 import { Outcome } from '../bindings/openrouting/internal/confidence/models'
 import {
-  applyEvent, budgetTone, chatTitle, compact, fillTone, isAuthError, outcomeLabel, percent,
+  applyEvent, budgetTone, chatTitle, compact, failoverNotice, fillTone, isAuthError, outcomeLabel, percent,
   pickModel, scoreTone, signInCommand, splitBlocks, usageTotal,
 } from './chat'
 import type { Block } from './chat'
@@ -124,4 +124,20 @@ it('labels outcomes and supplies a fallback chat title', () => {
     .toEqual(['Done', 'Failed', 'Stopped', 'Steered', 'Running'])
   expect(chatTitle({ title: 'Project notes' })).toBe('Project notes')
   expect(chatTitle(chat)).toBe('New chat')
+})
+
+describe('failoverNotice', () => {
+  const base = { turn: 2, from: 'claude', to: 'codex', reason: 'quota', hit: 'usage limit', at: '' }
+  it('is null without a handoff', () => {
+    expect(failoverNotice({ handoffs: null })).toBeNull()
+    expect(failoverNotice({})).toBeNull()
+  })
+  it('says who took over', () => {
+    expect(failoverNotice({ handoffs: [base] })).toEqual({ text: 'codex took over from claude, which hit its usage limit.', pending: false })
+  })
+  it('asks before an edit chat hands over', () => {
+    const n = failoverNotice({ handoffs: [{ ...base, reason: 'auth', pending: true, blocked: 'the failed turn changed files' }] })
+    expect(n?.pending).toBe(true)
+    expect(n?.text).toContain('claude lost its sign-in. codex can take over, but the failed turn changed files.')
+  })
 })

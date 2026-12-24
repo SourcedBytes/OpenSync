@@ -85,6 +85,23 @@ func prepare(cmd *exec.Cmd) *platState {
 	return st
 }
 
+// shellCommand is cmd.exe running command; the second value is the raw
+// command line, since cmd.exe does not unquote arguments the way Go quotes them.
+func shellCommand(command string) ([]string, string) {
+	comspec := os.Getenv("ComSpec")
+	if comspec == "" {
+		comspec = "cmd.exe"
+	}
+	return []string{comspec, "/d", "/s", "/c", command}, `"` + comspec + `" /d /s /c "` + command + `"`
+}
+
+// setCmdLine makes cmd start with this exact command line, when one is given.
+func setCmdLine(cmd *exec.Cmd, cmdLine string) {
+	if cmdLine != "" && cmd.SysProcAttr != nil {
+		cmd.SysProcAttr.CmdLine = cmdLine
+	}
+}
+
 // afterStart assigns the suspended child to the job, then lets it run.
 func afterStart(p *proc) error {
 	st := p.plat

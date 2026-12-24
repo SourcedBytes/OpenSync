@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { HistoryService } from '../../bindings/openrouting/desktop'
+import type { RunChange, RunCheck, RunCitation } from '../../bindings/openrouting/desktop'
 import { formatCompact, formatCount } from '../format'
-import { groupTotals, runTotals, shortTime, statusTone } from '../history'
+import { groupTotals, runResult, runTotals, shortTime, statusTone } from '../history'
 import type { RunInfo } from '../history'
 
 export default function HistoryPage({ projectID }: { projectID: string }) {
@@ -128,8 +129,8 @@ function ProjectHistory({ projectID }: { projectID: string }) {
                     {!projectID && <td>{run.ProjectName}</td>}
                     <td>{run.Kind}</td><td>{run.Backend}</td><td>{run.Model || '—'}</td>
                     <td>
-                      {run.Status || run.Outcome ? (
-                        <span className="history-status" data-tone={statusTone(run)}>{run.Status || run.Outcome}</span>
+                      {runResult(run) ? (
+                        <span className="history-status" data-tone={statusTone(run)}>{runResult(run)}</span>
                       ) : '—'}
                     </td>
                     <td className="num">{run.Exit}</td>
@@ -166,19 +167,77 @@ function ProjectHistory({ projectID }: { projectID: string }) {
 }
 
 function RunDetails({ run }: { run: RunInfo }) {
-  const { Fallbacks, ...fields } = run
+  const { Fallbacks, Checks, Citations, Changes, Verified, ...fields } = run
   return (
     <section className="history-detail">
       <h3>Run details</h3>
       <dl>
         {Object.entries(fields).map(([name, value]) => (
-          <div key={name}><dt>{name}</dt><dd>{value === '' ? '—' : value}</dd></div>
+          <div key={name}><dt>{name}</dt><dd>{value === '' || value === null ? '—' : value}</dd></div>
         ))}
         <div>
           <dt>Fallbacks</dt>
           <dd>{Fallbacks?.length ? <ul>{Fallbacks.map((item, index) => <li key={index}>{item}</li>)}</ul> : 'No fallbacks'}</dd>
         </div>
       </dl>
+      <RunEvidence verified={Verified} checks={Checks ?? []} citations={Citations ?? []} changes={Changes ?? []} />
     </section>
+  )
+}
+
+function RunEvidence({ verified, checks, citations, changes }: {
+  verified: boolean | null, checks: RunCheck[], citations: RunCitation[], changes: RunChange[],
+}) {
+  const ownChanges = changes.filter(change => !change.Preexisting)
+  const added = ownChanges.reduce((sum, change) => sum + (change.Added ?? 0), 0)
+  const removed = ownChanges.reduce((sum, change) => sum + (change.Removed ?? 0), 0)
+  return (
+    <>
+      <h4>Verification</h4>
+      {verified === null ? <p className="history-muted">No checks ran for this run.</p> : (
+        <ul className="history-checks" aria-label="Verification checks">
+          {checks.map((check, index) => (
+            <li key={index}>
+              <span className="history-status" data-tone={check.Passed ? 'good' : 'bad'}>{check.Passed ? 'PASS' : 'FAIL'}</span>
+              {' '}<code>{check.Command}</code>{' '}
+              <span className="history-muted">
+                [{check.Suite}] {check.Error || (check.TimedOut ? 'time limit reached' : `exit ${check.Exit ?? '—'}`)}, {check.Seconds}s
+              </span>
+              {!check.Passed && check.Output && <pre className="history-output">{check.Output}</pre>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4>Evidence</h4>
+      {citations.length === 0 ? <p className="history-muted">No file:line citations.</p> : (
+        <ul className="history-checks" aria-label="Evidence citations">
+          {citations.map((cite, index) => (
+            <li key={index}>
+              <span className="history-status" data-tone={cite.OK ? 'good' : 'bad'}>{cite.OK ? 'found' : 'missing'}</span>
+              {' '}<code>{cite.Cite}</code>{cite.Problem && <span className="history-muted"> {cite.Problem}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4>Changes</h4>
+      {changes.length === 0 ? <p className="history-muted">No changes recorded.</p> : (
+        <>
+          <p className="history-muted">
+            {formatCount(ownChanges.length)} {ownChanges.length === 1 ? 'file' : 'files'} changed (+{formatCount(added)} −{formatCount(removed)})
+          </p>
+          <ul className="history-checks" aria-label="Changed files">
+            {changes.map((change, index) => (
+              <li key={index}>
+                <code>{change.Status.trim() || '?'}</code> {change.Path}{' '}
+                <span className="history-muted">
+                  {change.Added === null ? 'binary' : `+${change.Added} −${change.Removed ?? 0}`}
+                  {change.Preexisting && ', changed before the run'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
   )
 }

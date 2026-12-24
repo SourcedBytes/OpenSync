@@ -121,3 +121,52 @@ func TestFingerprintSeesUntrackedEdits(t *testing.T) {
 		t.Fatal("edit not seen")
 	}
 }
+
+func TestClassify(t *testing.T) {
+	rc := func(n int) *int { return &n }
+	cases := []struct {
+		a    Attempt
+		want string
+	}{
+		{Attempt{Outcome: "done", Status: "DONE"}, ""},
+		{Attempt{Outcome: "done", Status: "BLOCKED"}, FailBlocked},
+		{Attempt{Outcome: "done", Status: "BUDGET_EXHAUSTED"}, FailBudget},
+		{Attempt{Outcome: "unverified", Status: "DONE"}, FailUnverified},
+		{Attempt{Outcome: "timeout"}, FailTimeout},
+		{Attempt{Outcome: "missing"}, FailMissing},
+		{Attempt{Outcome: "unavailable"}, FailStart},
+		{Attempt{Outcome: "unavailable", Hit: "usage limit"}, FailQuota},
+		{Attempt{Outcome: "unavailable", Hit: "credit balance is too low"}, FailQuota},
+		{Attempt{Outcome: "unavailable", Hit: "please run /login"}, FailAuth},
+		{Attempt{Outcome: "unavailable", Hit: "failed to authenticate"}, FailAuth},
+		{Attempt{Outcome: "unavailable", Hit: "401 unauthorized"}, FailAuth},
+		{Attempt{Outcome: "unavailable", Hit: "invalid api key"}, FailAuth},
+		{Attempt{Outcome: "unavailable", Hit: "rate limit"}, FailRateLimit},
+		{Attempt{Outcome: "unavailable", Hit: "overloaded"}, FailProvider},
+		{Attempt{Outcome: "no_status", RC: rc(0)}, FailNoStatus},
+		{Attempt{Outcome: "no_status", RC: rc(1)}, FailCrash},
+		{Attempt{Outcome: "failed", RC: rc(2)}, FailCrash},
+	}
+	for _, c := range cases {
+		if got := Classify(c.a); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.a, got, c.want)
+		}
+	}
+}
+
+func TestLedgerEntryAttempts(t *testing.T) {
+	model := "opus"
+	rc0 := 0
+	attempts := []Attempt{
+		{Backend: "a", Outcome: "unavailable", Hit: "usage limit", Reason: "looks like a usage/auth limit ('usage limit')", Tokens: ojson.NewObject()},
+		{Backend: "b", Model: &model, Outcome: "done", Status: "BLOCKED", RC: &rc0, Seconds: 2, Tokens: ojson.NewObject()},
+	}
+	e := LedgerEntry("code", attempts, 10, 20, 0)
+	if e.Val("failure") != FailBlocked || ojson.Marshal(e.Val("fallbacks")) != `["a:unavailable"]` {
+		t.Fatal(ojson.Marshal(e))
+	}
+	list := e.List("attempts")
+	if len(list) != 2 || list[0].(*ojson.Object).Val("failure") != FailQuota || list[1].(*ojson.Object).Val("model") != "opus" {
+		t.Fatal(ojson.Marshal(e))
+	}
+}

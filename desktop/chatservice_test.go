@@ -40,7 +40,7 @@ func TestChatServiceResolve(t *testing.T) {
 	}
 	wantHome := filepath.Join(userHome, ".codex-2")
 	if target.CLI != "codex" || target.Bin != "codex" || target.Home != wantHome ||
-		!slices.Equal(target.Env, []string{"CODEX_HOME=" + wantHome}) {
+		!slices.Equal(target.Env, []string{"CODEX_HOME=" + wantHome}) || !slices.Contains(target.LimitPatterns, "usage limit") {
 		t.Fatalf("unexpected target: %+v", target)
 	}
 	if _, err := svc.manager.Resolve(root, "opencode"); err == nil || err.Error() != "chats support Claude Code and Codex accounts only" {

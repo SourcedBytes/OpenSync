@@ -48,6 +48,10 @@ type Chat struct {
 	ContextWindow int64     `json:"context_window"`
 	Turns         []Turn    `json:"turns"`
 	Seed          string    `json:"seed,omitempty"`
+	// Handoff is context for the next turn after another account took over;
+	// it is sent once, with that turn's prompt.
+	Handoff  string    `json:"handoff,omitempty"`
+	Handoffs []Handoff `json:"handoffs,omitempty"`
 	SeededFrom    string    `json:"seeded_from"`
 	Created       time.Time `json:"created"`
 	Updated       time.Time `json:"updated"`

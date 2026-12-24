@@ -18,6 +18,13 @@ export interface Chat {
     "context_window": number;
     "turns": Turn[] | null;
     "seed"?: string;
+
+    /**
+     * Handoff is context for the next turn after another account took over;
+     * it is sent once, with that turn's prompt.
+     */
+    "handoff"?: string;
+    "handoffs"?: Handoff[] | null;
     "seeded_from": string;
     "created": string;
     "updated": string;
@@ -49,6 +56,40 @@ export interface Event {
     "Usage": Usage;
     "ContextWindow": number;
     "Error": string;
+}
+
+/**
+ * Handoff records another account taking over a chat after a turn failed
+ * because the old one hit a limit or lost its sign-in.
+ */
+export interface Handoff {
+    /**
+     * index of the failed turn
+     */
+    "turn": number;
+    "from": string;
+    "to": string;
+
+    /**
+     * the failure class: quota, rate_limit, auth, provider_error
+     */
+    "reason": string;
+
+    /**
+     * the limit pattern that matched
+     */
+    "hit": string;
+    "at": string;
+
+    /**
+     * an edit chat waiting for ConfirmFailover
+     */
+    "pending"?: boolean;
+
+    /**
+     * Blocked says why an edit chat's failover needs confirmation.
+     */
+    "blocked"?: string;
 }
 
 export interface Suggestion {

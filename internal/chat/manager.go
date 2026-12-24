@@ -18,6 +18,9 @@ type Target struct {
 	Bin  string
 	Env  []string
 	Home string // Expanded CODEX_HOME or CLAUDE_CONFIG_DIR, if set.
+	// LimitPatterns are the account's limit_patterns: text that means the
+	// account hit a limit or lost its sign-in, so another may take over.
+	LimitPatterns []string
 }
 
 type Runner interface {
@@ -38,6 +41,9 @@ type Manager struct {
 	// when it cannot (for example outside a git repository). Chats that can
 	// edit files take one before and after each turn.
 	Snapshot func(dir string) string
+	// Failover lists, in order, the accounts that may take over a chat of the
+	// given account when a turn fails on a limit; nil turns failover off.
+	Failover func(project, account string) []string
 
 	mu   sync.Mutex
 	live map[string]*liveTurn
@@ -200,6 +206,10 @@ func (m *Manager) send(id, prompt, model string, summarize bool) error {
 	if c.Seed != "" && len(c.Turns) == 0 {
 		runnerPrompt = "Summary of an earlier chat, for context:\n" + c.Seed + "\n\n" + prompt
 	}
+	if c.Handoff != "" {
+		runnerPrompt = c.Handoff + "\n\nThe message to answer now:\n" + prompt
+		c.Handoff = ""
+	}
 	var before string
 	if c.Mode == "edit" && m.Snapshot != nil {
 		before = m.Snapshot(c.Project)
@@ -319,6 +329,9 @@ func (m *Manager) fold(live *liveTurn) {
 		if err := m.Send(c.ID, "Change of direction from the user: "+live.redirect, c.Model); err != nil && m.OnEvent != nil {
 			m.OnEvent(c.ID, Event{Kind: KindError, Error: err.Error()})
 		}
+	}
+	if turn.Outcome == confidence.Failed && live.redirect == "" && !live.summarize {
+		m.maybeFailover(c, target)
 	}
 	if live.summarize {
 		if err := m.fresh(c, turn); err != nil && m.OnEvent != nil {

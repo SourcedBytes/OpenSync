@@ -6,7 +6,7 @@ export type RunInfo = NonNullable<Awaited<ReturnType<typeof HistoryService.Runs>
 export function runTotals(runs: readonly RunInfo[]) {
   const totals = { runs: runs.length, done: 0, fallbacks: 0, seconds: 0, tokens: 0 }
   for (const run of runs) {
-    if (run.Status === 'DONE') totals.done++
+    if (isDone(run)) totals.done++
     if (run.Fallbacks?.length) totals.fallbacks++
     totals.seconds += run.Seconds
     totals.tokens += run.TokenTotal
@@ -42,7 +42,18 @@ export function shortTime(t: string, today: string): string {
   return sameYear ? `${label} ${time}` : label
 }
 
-export function statusTone(run: Pick<RunInfo, 'Status' | 'Exit'>): 'good' | 'warn' | 'bad' {
+/** A run counts as done when it reported DONE and no verification or evidence check failed afterwards. */
+export function isDone(run: Pick<RunInfo, 'Status' | 'Outcome'>): boolean {
+  return run.Status === 'DONE' && run.Outcome !== 'unverified'
+}
+
+/** The run's one-word result: UNVERIFIED, its STATUS, its failure class, or its outcome. */
+export function runResult(run: Pick<RunInfo, 'Result' | 'Status' | 'Outcome'>): string {
+  return run.Result || run.Status || run.Outcome
+}
+
+export function statusTone(run: Pick<RunInfo, 'Status' | 'Exit'> & Partial<Pick<RunInfo, 'Outcome'>>): 'good' | 'warn' | 'bad' {
+  if (run.Outcome === 'unverified') return 'bad'
   if (run.Status === 'DONE') return 'good'
   if (run.Exit === 124 || run.Exit === 130 || run.Status === 'BLOCKED' || run.Status === 'BUDGET_EXHAUSTED') return 'warn'
   return 'bad'

@@ -233,6 +233,41 @@ export interface RoutesView {
     "Project": string;
 }
 
+/**
+ * RunChange is one file the run changed.
+ */
+export interface RunChange {
+    "Path": string;
+    "Status": string;
+    "Added": number | null;
+    "Removed": number | null;
+    "Preexisting": boolean;
+}
+
+/**
+ * RunCheck is one verification check of a run.
+ */
+export interface RunCheck {
+    "Suite": string;
+    "Command": string;
+    "Passed": boolean;
+    "Exit": number | null;
+    "Seconds": number;
+    "TimedOut": boolean;
+    "Error": string;
+    "Output": string;
+}
+
+/**
+ * RunCitation is one file:line the agent cited under EVIDENCE.
+ */
+export interface RunCitation {
+    "Cite": string;
+    "Path": string;
+    "OK": boolean;
+    "Problem": string;
+}
+
 export interface RunDone {
     "ID": number;
     "Code": number;
@@ -258,6 +293,24 @@ export interface RunInfo {
     "TokenTotal": number;
     "TokenText": string;
     "Fallbacks": string[] | null;
+
+    /**
+     * Result is the run's one-word result: its STATUS, UNVERIFIED, or its failure class.
+     */
+    "Result": string;
+
+    /**
+     * Failure is why the run did not end in a plain DONE ("" when it did).
+     */
+    "Failure": string;
+
+    /**
+     * Verified is nil when no verification checks ran.
+     */
+    "Verified": boolean | null;
+    "Checks": RunCheck[] | null;
+    "Citations": RunCitation[] | null;
+    "Changes": RunChange[] | null;
 }
 
 export interface RunLine {

@@ -35,6 +35,8 @@ const (
 	ExitUsage          = 2
 	ExitNoStatus       = 3
 	ExitAllUnavailable = 4
+	ExitUnverified     = 5 // the backend reported DONE but a verification check failed
+	ExitPolicy         = 6 // the organization policy did not allow the run
 	ExitTimeout        = 124
 	ExitInterrupted    = 130
 )
@@ -47,8 +49,10 @@ var EchoStdoutTo io.Writer
 type Attempt struct {
 	Backend string
 	Model   *string
-	Outcome string // done | no_status | timeout | unavailable | missing | failed
+	Outcome string // done | no_status | timeout | unavailable | missing | failed (| unverified, set by the CLI)
 	RC      *int
+	Hit     string // the limit_patterns entry that matched, for unavailable attempts
+	Start   time.Time
 	Status  string
 	Seconds float64
 	Tokens  *ojson.Object
@@ -266,6 +270,34 @@ func pump(r *os.File, dst *sink, echo io.Writer, wg *sync.WaitGroup) {
 // (rc, stdout, stderr, timedOut, startErr). The TTL covers the whole run,
 // including handing over the prompt.
 func execute(argv []string, stdin *string, cwd string, ttl int, env []string, echo bool) (int, string, string, bool, error) {
+	var echoOut io.Writer
+	if echo {
+		echoOut = os.Stdout
+		if EchoStdoutTo != nil {
+			echoOut = EchoStdoutTo
+		}
+	}
+	return executeTo(argv, stdin, cwd, ttl, env, echoOut, os.Stderr, "")
+}
+
+// Exec runs argv in cwd like a backend attempt (in its own process tree, all of
+// it killed when the TTL is reached) without echoing anything. It returns
+// (rc, stdout, stderr, timedOut, startErr); for `openroute verify` checks.
+func Exec(argv []string, cwd string, ttl int, env []string) (int, string, string, bool, error) {
+	return executeTo(argv, nil, cwd, ttl, env, nil, nil, "")
+}
+
+// ExecShell is Exec for a command line run by the platform's shell: /bin/sh -c
+// on POSIX, cmd /d /s /c on Windows (with the line passed to cmd.exe verbatim,
+// so its own quoting rules apply).
+func ExecShell(command, cwd string, ttl int, env []string) (int, string, string, bool, error) {
+	argv, cmdLine := shellCommand(command)
+	return executeTo(argv, nil, cwd, ttl, env, nil, nil, cmdLine)
+}
+
+// executeTo is execute with explicit echo writers (nil: no echo) and, on
+// Windows, an optional raw command line used instead of quoting argv.
+func executeTo(argv []string, stdin *string, cwd string, ttl int, env []string, echoOut, echoErr io.Writer, cmdLine string) (int, string, string, bool, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Env = env
@@ -294,6 +326,7 @@ func execute(argv []string, stdin *string, cwd string, ttl int, env []string, ec
 		cmd.Stdin = inR
 	}
 	plat := prepare(cmd)
+	setCmdLine(cmd, cmdLine)
 	err = cmd.Start()
 	outW.Close()
 	errW.Close()
@@ -331,15 +364,8 @@ func execute(argv []string, stdin *string, cwd string, ttl int, env []string, ec
 	var out, errs sink
 	var wg sync.WaitGroup
 	wg.Add(2)
-	var echoOut io.Writer
-	if echo {
-		echoOut = os.Stdout
-		if EchoStdoutTo != nil {
-			echoOut = EchoStdoutTo
-		}
-	}
 	go pump(outR, &out, echoOut, &wg)
-	go pump(errR, &errs, os.Stderr, &wg)
+	go pump(errR, &errs, echoErr, &wg)
 	if inW != nil {
 		go func() {
 			_, _ = io.WriteString(inW, *stdin)
@@ -552,6 +578,13 @@ func setEnv(env []string, key, value string) []string {
 
 // RunBackend runs one backend and classifies the outcome.
 func RunBackend(name string, backend *ojson.Object, model *string, mode, prompt, cwd string, ttl int, agent string) Attempt {
+	began := time.Now()
+	a := runBackend(name, backend, model, mode, prompt, cwd, ttl, agent)
+	a.Start = began
+	return a
+}
+
+func runBackend(name string, backend *ojson.Object, model *string, mode, prompt, cwd string, ttl int, agent string) Attempt {
 	m := ""
 	if model != nil {
 		m = *model
@@ -614,7 +647,7 @@ func RunBackend(name string, backend *ojson.Object, model *string, mode, prompt,
 		hit := limitHit(backend, text, out, errText)
 		// A clean exit only counts as a limit when the reply is little more than the message.
 		if hit != "" && (rc != 0 || isError || utf8.RuneCountInString(py.Strip(text)) < 300) {
-			a.Outcome, a.Reason = "unavailable", fmt.Sprintf("looks like a usage/auth limit ('%s')", hit)
+			a.Outcome, a.Reason, a.Hit = "unavailable", fmt.Sprintf("looks like a usage/auth limit ('%s')", hit), hit
 		} else {
 			a.Outcome = "no_status"
 			a.Reason = fmt.Sprintf("ended without a STATUS: report (exit code %d)", rc)
@@ -775,5 +808,110 @@ func LedgerEntry(kind string, attempts []Attempt, briefBytes, promptBytes, code 
 		fb = append(fb, a.Backend+":"+a.Outcome)
 	}
 	e.Set("fallbacks", fb)
+	if f := Classify(last); f != "" {
+		e.Set("failure", f)
+	} else {
+		e.Set("failure", nil)
+	}
+	all := []any{}
+	for _, a := range attempts {
+		o := ojson.NewObject()
+		o.Set("backend", a.Backend)
+		if a.Model != nil {
+			o.Set("model", *a.Model)
+		} else {
+			o.Set("model", nil)
+		}
+		o.Set("outcome", a.Outcome)
+		if f := Classify(a); f != "" {
+			o.Set("failure", f)
+		} else {
+			o.Set("failure", nil)
+		}
+		o.Set("seconds", a.Seconds)
+		if a.Reason != "" {
+			o.Set("reason", a.Reason)
+		}
+		all = append(all, o)
+	}
+	e.Set("attempts", all)
 	return e
+}
+
+// Failure classes, from Classify.
+const (
+	FailAuth       = "auth"           // signed out, bad key, login expired
+	FailQuota      = "quota"          // usage limit or out of credit
+	FailRateLimit  = "rate_limit"     // too many requests; try again shortly
+	FailProvider   = "provider_error" // the model service failed or is overloaded
+	FailMissing    = "missing"        // the CLI is not on PATH
+	FailStart      = "start_error"    // the CLI could not be started (or is misconfigured)
+	FailTimeout    = "timeout"        // the TTL ran out
+	FailNoStatus   = "no_status"      // exited cleanly without a STATUS: report
+	FailCrash      = "crash"          // exited with an error (or was killed) without a report
+	FailBlocked    = "blocked"        // reported STATUS: BLOCKED
+	FailBudget     = "budget"         // reported STATUS: BUDGET_EXHAUSTED
+	FailUnverified = "unverified"     // reported DONE, but verification or evidence failed
+)
+
+var (
+	authWords     = []string{"login", "log in", "logged in", "auth", "api key", "unauthorized", "401", "sign in", "credential"}
+	rateWords     = []string{"rate limit", "too many requests", "429", "try again in"}
+	providerWords = []string{"overloaded", "internal server error", "service unavailable", "bad gateway", "500", "502", "503", "529"}
+)
+
+func hasAny(s string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClassifyLimit sorts a matched limit pattern (and the reply it came from)
+// into auth, rate_limit, provider_error or quota.
+func ClassifyLimit(hit string) string {
+	h := strings.ToLower(hit)
+	switch {
+	case hasAny(h, authWords):
+		return FailAuth
+	case hasAny(h, providerWords):
+		return FailProvider
+	case hasAny(h, rateWords):
+		return FailRateLimit
+	}
+	return FailQuota
+}
+
+// Classify is why an attempt did not end in a plain DONE, as one of the
+// Fail* classes, or "" for DONE.
+func Classify(a Attempt) string {
+	switch a.Outcome {
+	case "done":
+		switch a.Status {
+		case "BLOCKED":
+			return FailBlocked
+		case "BUDGET_EXHAUSTED":
+			return FailBudget
+		}
+		return ""
+	case "unverified":
+		return FailUnverified
+	case "timeout":
+		return FailTimeout
+	case "missing":
+		return FailMissing
+	case "unavailable":
+		if a.Hit != "" {
+			return ClassifyLimit(a.Hit)
+		}
+		return FailStart
+	case "no_status":
+		if a.RC == nil || *a.RC == 0 {
+			return FailNoStatus
+		}
+		return FailCrash
+	}
+	return FailCrash
 }

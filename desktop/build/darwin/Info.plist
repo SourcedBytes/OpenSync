@@ -10,11 +10,11 @@
         <key>CFBundleIdentifier</key>
             <string>io.github.curmens.openroute</string>
         <key>CFBundleVersion</key>
-            <string>0.8.0</string>
+            <string>0.9.0</string>
         <key>CFBundleGetInfoString</key>
             <string>(c) 2026 Curmens</string>
         <key>CFBundleShortVersionString</key>
-            <string>0.8.0</string>
+            <string>0.9.0</string>
         <key>CFBundleIconFile</key>
             <string>icons</string>
         <key>CFBundleIconName</key>

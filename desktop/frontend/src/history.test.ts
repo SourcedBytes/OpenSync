@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { groupTotals, runTotals, shortTime, statusTone } from './history'
+import { groupTotals, isDone, runResult, runTotals, shortTime, statusTone } from './history'
 import type { RunInfo } from './history'
 
 const base: RunInfo = {
   ProjectID: 'project', ProjectName: 'Project', Time: '2026-12-11T10:20:09',
   Kind: 'code', Backend: 'codex', Model: '', Outcome: '', Status: 'DONE',
   Exit: 0, Seconds: 1.5, TokenTotal: 100, TokenText: '', Fallbacks: null,
+  Result: 'DONE', Failure: '', Verified: null, Checks: null, Citations: null, Changes: null,
 }
 
 const runs: RunInfo[] = [
@@ -45,5 +46,20 @@ describe('statusTone', () => {
     ['', 3, 'bad'],
   ])('classifies status %j and exit %d as %s', (Status, Exit, expected) => {
     expect(statusTone({ Status, Exit })).toBe(expected)
+  })
+})
+
+describe('unverified runs', () => {
+  const unverified: RunInfo = { ...base, Outcome: 'unverified', Result: 'UNVERIFIED', Failure: 'unverified', Exit: 5, Verified: false }
+  it('are not done and read as bad', () => {
+    expect(isDone(unverified)).toBe(false)
+    expect(isDone(base)).toBe(true)
+    expect(statusTone(unverified)).toBe('bad')
+    expect(runTotals([base, unverified]).done).toBe(1)
+  })
+  it('show their result, falling back to status and outcome for older runs', () => {
+    expect(runResult(unverified)).toBe('UNVERIFIED')
+    expect(runResult({ Result: '', Status: 'BLOCKED', Outcome: 'done' })).toBe('BLOCKED')
+    expect(runResult({ Result: '', Status: '', Outcome: 'timeout' })).toBe('timeout')
   })
 })

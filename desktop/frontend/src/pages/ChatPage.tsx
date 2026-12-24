@@ -4,8 +4,8 @@ import { Events } from '@wailsio/runtime'
 import * as $events from '../../bindings/events'
 import { AccountsService, ChatService } from '../../bindings/openrouting/desktop'
 import type { ChatAccount } from '../../bindings/openrouting/desktop/models'
-import type { ChatState } from '../../bindings/openrouting/internal/chat/models'
-import { applyEvent, budgetTone, chatTitle, compact, pickModel, signInCommand } from '../chat'
+import type { Chat, ChatState } from '../../bindings/openrouting/internal/chat/models'
+import { applyEvent, budgetTone, chatTitle, compact, failoverNotice, pickModel, signInCommand } from '../chat'
 import ChatTurn from '../ChatTurn'
 import Composer, { ContextMeter } from '../Composer'
 import { errorText } from '../format'
@@ -268,6 +268,7 @@ function Conversation({ root, state, error, reportError, deleteChat, onAccounts 
     </div>
 
     <div className="chat-dock">
+      <FailoverNotice chat={chat} disabled={Running || sending} onConfirm={() => void act(() => ChatService.ConfirmFailover(id))} />
       <ChatError error={error} onAccounts={onAccounts} />
       <Composer value={draft} onChange={setDraft} onSubmit={() => void submit()} running={Running} disabled={over || sending}
         onStop={() => void act(() => ChatService.Stop(id))}
@@ -290,6 +291,15 @@ function Conversation({ root, state, error, reportError, deleteChat, onAccounts 
         </form> : undefined} />
     </div>
   </section>
+}
+
+function FailoverNotice({ chat, disabled, onConfirm }: { chat: Pick<Chat, 'handoffs'>; disabled: boolean; onConfirm: () => void }) {
+  const notice = failoverNotice(chat)
+  if (!notice) return null
+  return <p className={`chat-failover${notice.pending ? ' chat-failover-pending' : ''}`} role="status">
+    {notice.text}
+    {notice.pending && <button type="button" disabled={disabled} onClick={onConfirm}>Let it take over</button>}
+  </p>
 }
 
 function RunningPill({ started }: { started: string }) {

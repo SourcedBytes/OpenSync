@@ -141,6 +141,18 @@ open a page:
   sessions with their tokens. Model costs are relative weights you can change
   under `chat.tiers` in the config.
 
+- **Chat failover**: with `chat.failover.enabled` and an ordered
+  `chat.failover.accounts` list, a chat turn that fails because its account
+  hit a limit or lost its sign-in (the account's `limit_patterns`) is taken
+  over by the next account in the list, which can use the other CLI. The new
+  account starts a fresh session. It gets the last turns of the chat, built
+  locally with no model call, plus the message to answer, and the chat shows
+  who took over and why. A read-only chat hands over on its own. An edit chat
+  hands over on its own only when the failed turn changed no files: its
+  before and after snapshots must match. Otherwise the chat waits until you
+  press **Let it take over**. The app refuses that too if the files changed
+  again since the failure. An account is not tried twice for the same message.
+
 - **Usage**: tokens used per day by Claude Code and Codex, read from the
   session logs of every account folder (`~/.claude`, `~/.codex`, and the login
   folders of your extra accounts). A heatmap shows the last year; hover over or
@@ -156,7 +168,10 @@ open a page:
   Runs go through `openroute run`, so they're checked, routed and logged like
   scripted runs.
 - **History**: runs across projects or for one project, with totals, run
-  details and memory notes.
+  details and memory notes. A run's details show its verification checks
+  (with the output of any that failed), the `file:line` citations under its
+  EVIDENCE and whether each was found, and the files it changed. Runs whose
+  checks failed after a DONE show as UNVERIFIED and don't count as done.
 - **Accounts**: add, sign in, test and remove accounts. Sign-in runs the CLI's
   own login and shows its output; links open in your browser, a box sends a
   pasted code to it, and "Open in Terminal instead" is there for logins that
@@ -296,6 +311,31 @@ when the earlier one is not on PATH or looks out of quota / logged out (its
 already changed the working tree (git status/diff fingerprint), fallback stops
 so two agents never stack edits; check `git status` and rerun with `--backend`.
 
+### Why a run didn't finish
+
+Each ledger line has a `failure` class, or null for a plain DONE. Each try in
+the route also gets its own line under `attempts`, with its backend, model,
+outcome, failure, time and reason. `openroute stats` and the TUI's History tab
+count the classes (`not done: quota 2, auth 1`).
+
+| failure | meaning |
+|---|---|
+| `quota` | usage limit reached or out of credit |
+| `auth` | signed out, login expired or bad API key |
+| `rate_limit` | too many requests; try again shortly |
+| `provider_error` | the model service failed or is overloaded |
+| `missing` | the CLI isn't on PATH |
+| `start_error` | the CLI couldn't be started or is set up wrong |
+| `timeout` | the TTL ran out |
+| `no_status` | exited cleanly without a `STATUS:` report |
+| `crash` | exited with an error, or was killed, without a report |
+| `blocked` / `budget` | reported BLOCKED or BUDGET_EXHAUSTED |
+| `unverified` | reported DONE, but checks or evidence failed |
+
+Quota, auth, rate limit and provider errors are told apart by which of the
+backend's `limit_patterns` matched. Runs logged before this field existed show
+`unavailable` for all four.
+
 ### Limits
 
 | limit | default | key |
@@ -319,9 +359,181 @@ process group on POSIX). A run started from inside a routed run is refused
 | 2 | usage error, bad brief, bad config, or nested run |
 | 3 | backend ended without a `STATUS:` line |
 | 4 | no backend in the route was available |
+| 5 | the backend reported DONE, but a verification check failed |
+| 6 | the organization policy did not allow the run (see [Policy](#policy)) |
 | 124 | TTL reached |
 | 130 | interrupted |
 | other | the backend's own non-zero exit code |
+
+## Verification
+
+`openroute verify` runs the checks you configure for a project (tests, type
+checker, linter, security scanner) and reports machine-checked evidence: each
+check's result, how long it took, the end of its output when it failed, and
+the files changed in the working tree. The model proposes; these checks, which
+don't depend on any model, decide whether the work holds up.
+
+Add suites to the global config or a project's `config.json`:
+
+```json
+{
+  "verification": {
+    "ttl_seconds": 600,
+    "output_bytes": 4000,
+    "suites": {
+      "code": ["go test ./...", "go vet ./..."],
+      "web": ["npm test", "npm run lint"],
+      "security": [["semgrep", "scan", "--config", "auto", "--error"]]
+    }
+  }
+}
+```
+
+A string check runs through the shell (`/bin/sh -c`, or `cmd /c` on Windows);
+a list runs as is, with no shell. Checks run one after another in the project's
+root folder, and every check runs even after one fails. `ttl_seconds` limits
+each check (the whole process tree is killed when it runs out), and
+`output_bytes` limits how much output a check keeps. Suites merge across config
+layers by name, so a project can add a suite or replace one.
+
+```sh
+openroute verify                 # every suite
+openroute verify code security   # only these
+openroute verify --json          # the report as JSON
+openroute verify --ttl 120       # a shorter limit per check
+```
+
+Exit codes: 0 when every check passed, 1 when one failed, 2 when no suites are
+configured or the config is wrong.
+
+### Verification gate
+
+A kind's `verify` makes its runs earn their DONE: `true` runs every suite, a
+list runs the named ones.
+
+```json
+"kinds": {
+  "code":  { "verify": ["code"] },
+  "debug": { "verify": true }
+}
+```
+
+The prompt then lists the checks and asks the agent to run them before it
+reports DONE. When the backend reports `STATUS: DONE`, openroute runs the
+checks itself. If every check passes, the run is done. If one fails, the run's
+outcome becomes `unverified` and `openroute run` exits 5. The ledger keeps the
+check results (failed checks keep the end of their output), `stats` doesn't
+count the run as DONE, and History shows it as UNVERIFIED. A BLOCKED or
+BUDGET_EXHAUSTED report, or a run with no report, is left as it is. `--no-verify`
+skips the checks for one run, and `--dry-run` shows which ones would run. `openroute doctor` lists the configured
+suites. Semgrep isn't installed with openroute; add a security suite only where
+it is.
+
+### Evidence
+
+Every report ends with an `EVIDENCE:` line, and the prompt asks the agent to
+cite files as `path:line` (or `path:start-end`) from the project root. After a
+run that ends with a report, openroute reads the citations under `EVIDENCE:`
+and checks each one against the project. The file has to exist inside the
+project and have that many lines. For write kinds it also records what the run
+changed: each file's git status and added and removed lines. Files that were
+already changed before the run are marked `preexisting` and left out of the
+totals.
+
+```text
+openroute: evidence: 3 citations, 1 not found; 2 files changed (+18 -4)
+openroute:   citation internal/runner/runer.go:679: no such file
+```
+
+The ledger keeps all of it under `evidence`. By default a bad citation is only
+a warning. With `"evidence": {"strict": true}`, a DONE whose citations don't
+all hold becomes `unverified` and exits 5, just like a failed check. A citation
+only shows that a line exists. It doesn't show that the line says what the
+agent claims.
+
+## Tracing
+
+openroute can send an OpenTelemetry trace of every `openroute run` and
+`openroute verify` to any OTLP collector (Jaeger, Grafana Tempo, Honeycomb,
+Datadog and others). It's off unless an endpoint is set:
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318   # OTLP over HTTP
+openroute run code brief.txt
+```
+
+The usual `OTEL_EXPORTER_OTLP_*` variables (headers, traces endpoint,
+timeout) apply, and `OTEL_SDK_DISABLED=true` turns tracing off.
+
+- **`openroute run KIND` span**: project, kind, mode, brief and prompt bytes,
+  exit code, final backend, outcome, failure class, evidence counts, changed
+  files and lines, and whether verification passed.
+- **`invoke_agent BACKEND` span**, one per attempt, timed as it ran. It uses
+  the GenAI conventions: `gen_ai.operation.name`, `gen_ai.agent.name`,
+  `gen_ai.request.model`, `gen_ai.provider.name` (anthropic for claude, openai
+  for codex) and `gen_ai.usage.input_tokens` / `output_tokens` / cache tokens.
+  It also carries the cost, outcome and failure class.
+- **`verify SUITE` span**, one per check, with its command, exit code and
+  result.
+
+Spans never carry the brief, prompt, reply or check output. If the collector
+can't be reached, openroute prints a warning and the run's result doesn't
+change.
+
+## Policy
+
+An organization can guard every routed run with a policy file:
+`OPENROUTING_POLICY`, or `policy.json` in the openroute home. It sits outside
+the layered config, so a project's config cannot loosen it. A broken policy
+file refuses every run instead of being ignored. Before anything executes,
+`openroute run` gets a decision. Unknown fields are rejected, and every field
+is optional:
+
+```json
+{
+  "backends": ["claude", "codex"],
+  "models": ["claude:sonnet", "claude:haiku", "codex:*"],
+  "max_tier": "strong",
+  "budget": {"daily_cost_usd": 50, "max_prompt_bytes": 200000},
+  "projects": {"allow": ["github-com-acme-app", "C:/work/*"], "write": ["github-com-acme-app"]},
+  "approval": {"write": false, "risk": ["high"]},
+  "secrets": "redact",
+  "pii": false,
+  "audit": {"path": ""},
+  "retention": {"ledger_days": 90}
+}
+```
+
+- **Backends and models** are allowlists. Route steps outside them are
+  skipped, and the run is refused when no step is left. Escalation and the
+  classifier respect them too.
+- **`max_tier`** caps dynamic routing and escalation. A stricter
+  `routing.max_tier` in the config still applies.
+- **Budget**: a run is refused once today's runs, across every project's
+  ledger, have cost `daily_cost_usd`, or when the prompt is larger than
+  `max_prompt_bytes`.
+- **Projects**: `allow` limits which projects may run at all, and `write`
+  limits which may run kinds that edit files. Each entry is a project id or a
+  glob on the project root.
+- **Approval**: write-mode runs, or runs that preflight rates at the listed
+  risk levels, need a person to pass `--approve`.
+- **Secrets and PII**: `redact` replaces private keys, cloud and API tokens and
+  password assignments in the prompt, including an escalation's prompt, with
+  `[REDACTED ...]`. With `pii`, email addresses and phone numbers are replaced
+  as well. `block` refuses a prompt that contains any of them.
+- **Audit**: one JSON line per decision goes to `audit.jsonl` in the home, or
+  to `audit.path` (set it to `"off"` to disable). Each line records the time,
+  project, kind, mode, risk, route, allow or deny with the reasons, skipped
+  steps, what was redacted, whether it was approved, and whether it was a dry
+  run. The prompt is never logged. A run that cannot write its audit line is
+  refused.
+- **Retention**: after each run, ledger lines older than `ledger_days` are
+  dropped.
+
+The ledger's `policy` field records the decision for each run.
+`openroute stats --routing` gives the analytics, `openroute policy show`
+prints the policy in effect, and `openroute doctor` names it. Chats in the
+desktop app and API server requests are not covered yet.
 
 ## Configuration
 
@@ -587,6 +799,177 @@ queried but never rewritten. Any failure just skips the section. Disable with
 `"graph": {"enabled": false}` or `--no-graph`.
 
 ## Stats and agent instructions
+
+### Routing baseline
+
+Each ledger line records how its route was picked. `routing.selected_by` is
+`route`, `user_backend` (`--backend`) or `user_model` (`--model`). The line
+also records the route steps and the prompt's size by part (`context`: brief,
+knowledge, graph and the rest). `openroute stats --routing` totals the runs
+per backend and model, for measuring routing changes against:
+
+```text
+routing baseline: 42 runs (github-com-me-app)
+backend      model           runs   done verified    fb  user    avg s    avg tok    cost $
+claude       sonnet            18    83%    12/14     2     3     95.2      41210      6.12
+               not done: unverified 2, budget 1
+```
+
+`--json` prints the same numbers for scripts, and `--all` covers every project.
+
+### Preflight
+
+`openroute preflight KIND [BRIEF]` sizes a brief before anything runs. It
+calls no model and changes nothing. It reads only local evidence:
+
+- the brief's size and the files and folders it names (checked against the project)
+- the packages those files are in, and whether tests sit next to them
+- the working tree's current diff
+- words that point to security-sensitive work (auth, tokens, secrets, payments and so on)
+- words that point to work that can lose data (delete, drop, migrate and so on)
+- words that point to broad work (refactor, architecture, concurrency) or to small fixes (typo, rename)
+- the kind's verification suites
+- how often this kind's earlier runs in this project failed to end done
+
+It prints a complexity and a risk (low, medium or high), a model tier (cheap,
+medium, strong or strongest) with the route's backend and model for that tier,
+a confidence, a rough token budget, the verification suites to run (a
+`security` suite is added for security-sensitive work), and the reasons.
+`--json` prints all of it, including the raw signals.
+
+```text
+code: complexity high, risk medium -> strong tier: claude (opus), confidence 0.85
+estimated tokens: about 66387
+reasons:
+  - crosses 4 packages
+  - asks for broad work (refactor)
+  - touches security-sensitive code (auth, session)
+```
+
+Tiers map to models per backend or CLI under `routing.models`. The defaults
+are haiku, sonnet, opus and opus for claude, and the `chat.tiers` models for
+codex. Accounts that `extends` a CLI use that CLI's map. When the confidence is
+below `routing.preflight.max_auto_confidence` (0.85), the tier is raised to at
+least `routing.preflight.ambiguous_tier` (medium).
+
+`openroute eval routing [FILE]` runs preflight on every case in the dataset
+below and scores complexity, risk, tier (too cheap or too strong) and
+verification suites against the labels. `--all` lists the cases that matched
+too.
+
+### Graph signals
+
+When the kind uses the graph (`graph: true` and `graph.enabled`), preflight
+also reads `graphify-out/graph.json`, if there is one. Preflight never builds
+or refreshes the graph. It takes the nodes in the files the brief names, and
+the nodes whose names the brief uses, and measures from them:
+
+- the files, packages, relationships and graph communities within two hops
+- the longest chain of dependents, capped at 4
+
+These raise the complexity only when the graph is **fresh**. A graph is stale
+when the last commit is newer than it, or when a working-tree file changed
+after it was built, and the reasons then say so. The graph section of a run's
+prompt now begins with a provenance line: when the graph was built, the
+commit, and whether it is fresh. The ledger's `routing.graph` records the
+same.
+
+### Similar briefs (semantic routing)
+
+`routing.semantic.enabled` turns on a local TF-IDF index over the labelled
+dataset: `routing-eval.jsonl`, or the file in `routing.semantic.dataset`.
+There is no model, no network and no hosted vector database. Preflight lists
+the `neighbours` (5) most similar briefs of the same kind at or above
+`min_similarity` (0.35). It uses them only when its own confidence is below
+`max_auto_confidence`, at least `min_neighbours` (2) briefs agree, and their
+similarity-weighted vote reaches `min_agreement` (0.6). In that case the tier
+moves one step at most toward theirs, and it never drops for a high-risk
+brief. Similar briefs are a hint for picking a model. They never allow edits
+and never stand in for verification. `eval routing` leaves each case out of
+the index while scoring it.
+
+### Classifier for unclear briefs
+
+`routing.classifier.enabled` lets a model size a brief when preflight is
+unsure, meaning its confidence is below `max_confidence` (0.7). It runs only
+then, in read mode, on `backend` and `model`. When those are empty it uses the
+kind's first route step at its cheap tier. It sees the brief and preflight's
+findings, never the files, and must reply with strict JSON:
+`complexity`, `risk`, `tier`, `confidence`, `uncertain` and `reasons`. Each
+result has a fallback:
+
+| result | what happens |
+|---|---|
+| a valid, confident answer | its tier is used; for a high-risk brief it never goes below preflight's tier |
+| it says it is uncertain, or its confidence is below `max_confidence` | one tier stronger than preflight's, the safer side |
+| an answer that is not the strict JSON | ignored |
+| the backend does not run or answer (missing, limit, timeout) | the deterministic route |
+
+The ledger's `routing.classifier` records the backend, model, outcome, tier
+and the answer, and `selected_by` becomes `classifier` when it changed the
+tier. `openroute preflight --classify` asks it too, which costs a model call.
+Plain `preflight` never asks.
+
+### Dynamic model selection
+
+With `routing.preflight.enabled` set to true, or with `openroute run --preflight`,
+every run first gets a preflight. The run keeps the kind's route as
+configured, with the same backends, order and fallbacks. Only each step's
+model changes, to the one `routing.models` gives that backend at the
+preflight's tier. A step whose backend has no model for the tier keeps its
+own model. `routing.max_tier` caps the tier to limit cost, for example
+`"medium"`. `--backend`, `--model` and `--no-preflight` skip dynamic routing,
+and the run uses the route as written. The preflight's verification suites
+replace the kind's suites for the run.
+
+stderr shows the decision:
+
+```text
+openroute: preflight: complexity medium, risk high -> strong tier (confidence 0.70): claude(opus) -> codex
+```
+
+The ledger's `routing` records it as `selected_by: "preflight"` with the
+`complexity`, `risk`, `tier`, `confidence`, `reasons` and both the route that
+ran and the `static_route`. `stats --routing` then compares the outcomes.
+
+### Escalation after a failed check
+
+With `routing.escalation.enabled`, a run that reports DONE but fails a
+verification check is tried again, up to `max_attempts` more times (2 by
+default). A failed check counts as security if its suite or command mentions
+security, semgrep, gosec, bandit, audit and the like. It counts as a test if
+it mentions test, pytest, vitest, jest and the like. Anything else is a
+verification failure. Each kind of failure has its own policy:
+
+| setting | default | what happens |
+|---|---|---|
+| `on_verification_failure` | `stronger_model` | the next tier up for the same backend |
+| `on_security_failure` | `strongest_model` | the `strongest` tier |
+| `on_test_failure` | `same_model_then_escalate` | the same model once, then the next tier up |
+
+`same_model` and `stop` are also accepted. When several checks fail, the
+strongest policy applies. Models come from `routing.models` and are capped by
+`routing.max_tier`. Escalation stops when there is no stronger model.
+
+The next attempt does not get the conversation. It gets the original prompt
+plus a "Previous attempt" section: the failed agent's final report, the
+failed checks with their output, the diff so far and the changed files. In
+write mode the earlier changes stay in the working tree. The ledger lists
+every attempt and an `escalations` list (`from`, `to`, `failed`, `policy`,
+`tier`). The run's verification result is the last attempt's.
+
+### Routing evaluation dataset
+
+`openroute eval check [FILE]` validates a JSON Lines file of real, anonymized
+briefs labelled with what they should get. By default the file is
+`routing-eval.jsonl` in the project's folder. Each line has an `id`, a `kind`
+and the `brief`, plus any of `complexity` / `risk` (low, medium, high), `tier`
+(cheap, medium, strong, strongest), `verification` (suite names), `outcome`
+(success, failure) and `notes`. The command reports problems by line number
+and counts each label. [`eval/routing-eval.example.jsonl`](eval/routing-eval.example.jsonl)
+shows the format with synthetic cases. Replace them with your own before
+relying on any score.
+
 
 ```powershell
 openroute stats         # runs, DONE rate, minutes, tokens by backend and kind (this project)

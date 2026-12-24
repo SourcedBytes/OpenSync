@@ -54,6 +54,97 @@ func Number(v any) (float64, bool) {
 	return ojson.Float(v)
 }
 
+// IsDone reports whether a run counts as done: the backend reported DONE and
+// no verification check failed afterwards.
+func IsDone(r *ojson.Object) bool {
+	return r.Val("status") == "DONE" && r.Val("outcome") != "unverified"
+}
+
+// Result is the word that sums a run up: its STATUS, UNVERIFIED when the
+// checks failed after a DONE, or else its outcome.
+func Result(r *ojson.Object) string {
+	if r.Val("outcome") == "unverified" {
+		return "UNVERIFIED"
+	}
+	if r.Val("status") != nil {
+		return ojson.Str(r.Val("status"))
+	}
+	if f := Failure(r); f != "" {
+		return f
+	}
+	if o, ok := r.Val("outcome").(string); ok {
+		return o
+	}
+	return ""
+}
+
+// Failure is why a run did not end in a plain DONE ("" when it did): its
+// "failure" field, or for runs logged before that field existed, a class
+// read from its outcome and status.
+func Failure(r *ojson.Object) string {
+	if f, ok := r.Val("failure").(string); ok {
+		return f
+	}
+	if r.Has("failure") { // null: a plain DONE
+		return ""
+	}
+	switch r.Val("outcome") {
+	case "done":
+		switch r.Val("status") {
+		case "BLOCKED":
+			return "blocked"
+		case "BUDGET_EXHAUSTED":
+			return "budget"
+		}
+		return ""
+	case "unverified":
+		return "unverified"
+	case "timeout", "missing", "no_status":
+		return ojson.Str(r.Val("outcome"))
+	case "unavailable":
+		return "unavailable" // quota, auth or rate limit; older runs did not say which
+	case nil:
+		return ""
+	}
+	return "crash"
+}
+
+// FailureCounts counts the runs per failure class, most common first (ties by name).
+func FailureCounts(runs []*ojson.Object) []Count {
+	index := map[string]int{}
+	for _, r := range runs {
+		if f := Failure(r); f != "" {
+			index[f]++
+		}
+	}
+	out := make([]Count, 0, len(index))
+	for name, n := range index {
+		out = append(out, Count{name, n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].N != out[j].N {
+			return out[i].N > out[j].N
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+// Count is a name and how many times it occurred.
+type Count struct {
+	Name string
+	N    int
+}
+
+// CountsText is "quota 3, auth 1", or "" for none.
+func CountsText(counts []Count) string {
+	parts := make([]string, 0, len(counts))
+	for _, c := range counts {
+		parts = append(parts, c.Name+" "+strconv.Itoa(c.N))
+	}
+	return strings.Join(parts, ", ")
+}
+
 // Summarize totals runs per backend and kind, sorted by backend then kind,
 // and counts the runs that used a fallback.
 func Summarize(runs []*ojson.Object) (groups []*Group, fallbacks int) {
@@ -68,7 +159,7 @@ func Summarize(runs []*ojson.Object) (groups []*Group, fallbacks int) {
 			groups = append(groups, g)
 		}
 		g.Runs++
-		if r.Val("status") == "DONE" {
+		if IsDone(r) {
 			g.Done++
 		}
 		if s, ok := Number(r.Val("seconds")); ok {

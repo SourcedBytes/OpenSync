@@ -20,6 +20,39 @@ type RunInfo struct {
 	TokenTotal                                                          int64
 	TokenText                                                           string
 	Fallbacks                                                           []string
+	// Result is the run's one-word result: its STATUS, UNVERIFIED, or its failure class.
+	Result string
+	// Failure is why the run did not end in a plain DONE ("" when it did).
+	Failure string
+	// Verified is nil when no verification checks ran.
+	Verified  *bool
+	Checks    []RunCheck
+	Citations []RunCitation
+	Changes   []RunChange
+}
+
+// RunCheck is one verification check of a run.
+type RunCheck struct {
+	Suite, Command string
+	Passed         bool
+	Exit           *int
+	Seconds        float64
+	TimedOut       bool
+	Error, Output  string
+}
+
+// RunCitation is one file:line the agent cited under EVIDENCE.
+type RunCitation struct {
+	Cite, Path string
+	OK         bool
+	Problem    string
+}
+
+// RunChange is one file the run changed.
+type RunChange struct {
+	Path, Status   string
+	Added, Removed *int
+	Preexisting    bool
 }
 
 type HistoryService struct{ dir func() string }
@@ -52,15 +85,61 @@ func (h *HistoryService) Runs(projectID string) []RunInfo {
 					fallbacks = append(fallbacks, fallback)
 				}
 			}
-			runs = append(runs, RunInfo{
+			info := RunInfo{
 				ProjectID: id, ProjectName: p.Name, Time: row.Str("time"), Kind: row.Str("kind"),
 				Backend: row.Str("backend"), Model: row.Str("model"), Outcome: row.Str("outcome"), Status: row.Str("status"),
 				Exit: int(exit), Seconds: seconds, TokenTotal: total, TokenText: text, Fallbacks: fallbacks,
-			})
+				Result: ledger.Result(row), Failure: ledger.Failure(row),
+			}
+			addEvidence(&info, row)
+			runs = append(runs, info)
 		}
 	}
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].Time > runs[j].Time })
 	return runs
+}
+
+// addEvidence copies a ledger line's verification checks, citations and changes.
+func addEvidence(info *RunInfo, row *ojson.Object) {
+	if v, ok := row.Val("verified").(bool); ok {
+		info.Verified = &v
+	}
+	optInt := func(v any) *int {
+		if n, ok := ojson.Int(v); ok {
+			i := int(n)
+			return &i
+		}
+		return nil
+	}
+	for _, c := range row.Obj("verification").List("checks") {
+		co, ok := c.(*ojson.Object)
+		if !ok {
+			continue
+		}
+		secs, _ := ledger.Number(co.Val("seconds"))
+		timedOut, _ := co.Val("timed_out").(bool)
+		passed, _ := co.Val("passed").(bool)
+		info.Checks = append(info.Checks, RunCheck{Suite: co.Str("suite"), Command: co.Str("command"), Passed: passed,
+			Exit: optInt(co.Val("exit")), Seconds: secs, TimedOut: timedOut, Error: co.Str("error"), Output: co.Str("output")})
+	}
+	ev := row.Obj("evidence")
+	for _, c := range ev.List("citations") {
+		co, ok := c.(*ojson.Object)
+		if !ok {
+			continue
+		}
+		okCite, _ := co.Val("ok").(bool)
+		info.Citations = append(info.Citations, RunCitation{Cite: co.Str("cite"), Path: co.Str("path"), OK: okCite, Problem: co.Str("problem")})
+	}
+	for _, c := range ev.List("changes") {
+		co, ok := c.(*ojson.Object)
+		if !ok {
+			continue
+		}
+		pre, _ := co.Val("preexisting").(bool)
+		info.Changes = append(info.Changes, RunChange{Path: co.Str("path"), Status: co.Str("status"),
+			Added: optInt(co.Val("added")), Removed: optInt(co.Val("removed")), Preexisting: pre})
+	}
 }
 
 func historyTokens(tokens *ojson.Object) (int64, string) {

@@ -44,14 +44,22 @@ func (a *app) commands() []*cobra.Command {
 	}
 	configCmd.Flags().BoolVar(&defaults, "defaults", false, "print the built-in defaults instead")
 
-	var all bool
+	var all, routing, statsJSON bool
 	statsCmd := &cobra.Command{
 		Use: "stats", Short: "runs, outcomes and tokens per backend", Args: noArgs,
+		Long: "Totals of this project's routed runs (or every project's, with --all).\n\n" +
+			"--routing prints the routing baseline per backend and model: done rate, verification pass rate,\n" +
+			"failures, fallbacks, user overrides, time, tokens, cost and prompt size.",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if routing || statsJSON {
+				return a.do(func() (int, error) { return cmdStatsRouting(a.cwd(), all, statsJSON) })
+			}
 			return a.do(func() (int, error) { return cmdStats(a.cwd(), all) })
 		},
 	}
 	statsCmd.Flags().BoolVar(&all, "all", false, "all projects")
+	statsCmd.Flags().BoolVar(&routing, "routing", false, "the routing baseline per backend and model")
+	statsCmd.Flags().BoolVar(&statsJSON, "json", false, "print the routing baseline as JSON (implies --routing)")
 
 	projectCmd := &cobra.Command{
 		Use: "project [show|path|list]", Short: "show this project's id and knowledge folder",
@@ -88,14 +96,15 @@ func (a *app) commands() []*cobra.Command {
 	}
 
 	var backend, model string
-	var dryRun, noKnow, noGraph bool
+	var dryRun, noKnow, noGraph, noVerify, withPreflight, noPreflight, approve bool
 	runCmd := &cobra.Command{
 		Use:   "run [flags] kind [brief]",
 		Short: "route a brief to a backend",
 		Long: "Route a brief to the first available backend in the kind's route.\n\n" +
 			"The brief is the BRIEF argument (text, or a file path), or stdin when it is missing or \"-\".\n" +
+			"When the kind sets \"verify\", its verification checks run after a DONE report and must pass.\n" +
 			"Exit codes: 0 done, 2 bad brief or usage, 3 no STATUS report, 4 no backend available,\n" +
-			"124 time limit, 130 interrupted.",
+			"5 DONE but a verification check failed, 6 not allowed by the policy, 124 time limit, 130 interrupted.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return fmt.Errorf("the following arguments are required: kind")
@@ -106,7 +115,14 @@ func (a *app) commands() []*cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph}
+			ra := runArgs{kind: args[0], dryRun: dryRun, noKnow: noKnow, noGraph: noGraph, noVerify: noVerify, approve: approve}
+			if withPreflight && noPreflight {
+				return fmt.Errorf("--preflight and --no-preflight cannot be used together")
+			}
+			if withPreflight || noPreflight {
+				on := withPreflight
+				ra.preflight = &on
+			}
 			if len(args) == 2 {
 				ra.brief, ra.briefGiven = args[1], true
 			}
@@ -133,6 +149,10 @@ func (a *app) commands() []*cobra.Command {
 	f.BoolVar(&dryRun, "dry-run", false, "print the assembled prompt and route without running")
 	f.BoolVar(&noKnow, "no-knowledge", false, "leave out the project knowledge block")
 	f.BoolVar(&noGraph, "no-graph", false, "leave out graphify context")
+	f.BoolVar(&noVerify, "no-verify", false, "skip the kind's verification checks after a DONE report")
+	f.BoolVar(&withPreflight, "preflight", false, "pick each step's model from a preflight of the brief (routing.preflight.enabled)")
+	f.BoolVar(&noPreflight, "no-preflight", false, "use the configured route's models as they are")
+	f.BoolVar(&approve, "approve", false, "a person approves this run, where the policy asks for approval")
 	a.bind("ttl", f.Lookup("ttl"))
 
 	return []*cobra.Command{
@@ -141,6 +161,10 @@ func (a *app) commands() []*cobra.Command {
 		simple("kinds", "list task kinds and their routes", cmdKinds),
 		configCmd,
 		runCmd,
+		a.verifyCommand(),
+		a.evalCommand(),
+		a.preflightCommand(),
+		a.policyCommand(),
 		statsCmd,
 		projectCmd,
 		rememberCmd,

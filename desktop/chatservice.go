@@ -58,6 +58,13 @@ func NewChatService() *ChatService {
 			return chat.SettingsFrom(cfg)
 		},
 		Resolve: resolveChatTarget,
+		Failover: func(project, account string) []string {
+			cfg, err := loadRunConfig(project)
+			if err != nil {
+				return nil
+			}
+			return chat.FailoverAccounts(cfg, account)
+		},
 		Snapshot: func(dir string) string {
 			tree, _ := takeSnapshot(dir) // Without a snapshot the turn just has no review.
 			return tree
@@ -158,6 +165,10 @@ func (s *ChatService) SetBudget(id string, budget int64) error {
 }
 
 func (s *ChatService) Fresh(id string) error { return s.manager.FreshFromSummary(id) }
+
+// ConfirmFailover lets the next account take over an edit chat whose failed
+// turn changed files, once the user has looked at them.
+func (s *ChatService) ConfirmFailover(id string) error { return s.manager.ConfirmFailover(id) }
 
 func (s *ChatService) Delete(id string) error { return s.manager.Delete(id) }
 
