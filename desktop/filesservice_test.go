@@ -72,7 +72,7 @@ func TestFilesServiceRead(t *testing.T) {
 		binary, tooLarge bool
 	}{
 		{name: "normal", data: []byte("hello\n"), text: "hello\n"},
-		{name: "nul", data: []byte{'a', 0}, binary: true},
+		{name: "zero-byte", data: []byte{'a', 0}, binary: true},
 		{name: "invalid-utf8", data: []byte{0xff}, binary: true},
 		{name: "too-large", data: bytes.Repeat([]byte{'x'}, fileReadLimit+1), tooLarge: true},
 	} {
@@ -96,7 +96,7 @@ func TestResolveInRoot(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"../x", "/etc/passwd", "link/secret", "link/missing"} {
+	for _, path := range []string{"../x", filepath.Join(outside, "secret"), "link/secret", "link/missing"} {
 		if got, err := resolveInRoot(root, path); !errors.Is(err, errOutsideProject) {
 			t.Errorf("resolveInRoot(%q) = %q, %v; want outside-project error", path, got, err)
 		}

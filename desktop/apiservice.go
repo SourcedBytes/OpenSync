@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"sort"
-	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"openrouting/internal/apikey"
@@ -89,7 +91,7 @@ func (s *APIService) Start(port int) (APIStatus, error) {
 	}
 	server, err := apiserver.Listen(port, c)
 	if err != nil {
-		if strings.Contains(err.Error(), "address already in use") {
+		if portInUse(err) {
 			err = fmt.Errorf("port %d is already in use (is `openroute serve` running?)", port)
 		}
 		// Keep it for Status too, so a failed start at launch shows on the API page.
@@ -176,4 +178,11 @@ func (s *APIService) Models() ([]string, error) {
 func (s *APIService) ServiceShutdown() error {
 	_, err := s.Stop()
 	return err
+}
+
+// portInUse reports whether a listen failed because the port is taken. Windows
+// returns WSAEADDRINUSE, which syscall.EADDRINUSE does not match there.
+func portInUse(err error) bool {
+	const wsaEADDRINUSE = syscall.Errno(10048)
+	return errors.Is(err, syscall.EADDRINUSE) || runtime.GOOS == "windows" && errors.Is(err, wsaEADDRINUSE)
 }
