@@ -75,6 +75,9 @@ jobs:
       - name: Build the frontend
         working-directory: desktop/frontend
         run: npm run build
+      - name: Check the third-party notices are current
+        if: runner.os == 'Linux'
+        run: go run ./internal/tools/notices -check
       - name: Desktop vet
         working-directory: desktop
         env:

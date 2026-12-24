@@ -988,4 +988,13 @@ The tests use a fake backend script, so no real CLI or quota is needed.
 
 ## License
 
-openroute is licensed under the [Apache License 2.0](LICENSE).
+openroute is licensed under the [Apache License 2.0](LICENSE). The open-source
+software it includes is listed, with its licences, in
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+After changing a Go or npm dependency, run `npm ci` and `npm run build` in
+`desktop/frontend`, then update that file from the repo root:
+
+```sh
+go run ./internal/tools/notices
+```
