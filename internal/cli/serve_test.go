@@ -8,36 +8,7 @@ import (
 	"time"
 
 	"openrouting/internal/apikey"
-	"openrouting/internal/apiserver"
-	"openrouting/internal/config"
-	"openrouting/internal/ojson"
 )
-
-func TestModelsFor(t *testing.T) {
-	layer, err := ojson.Decode([]byte(`{"backends":{"claude-2":{"extends":"claude"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.Build(layer.(*ojson.Object))
-	if err != nil {
-		t.Fatal(err)
-	}
-	models := modelsFor(cfg)
-	for _, want := range []apiserver.Model{
-		{ID: "claude", Account: "claude", CLI: "claude"},
-		{ID: "claude-2", Account: "claude-2", CLI: "claude"},
-		{ID: "claude-2/sonnet", Account: "claude-2", CLI: "claude", Model: "sonnet"},
-	} {
-		if !slices.Contains(models, want) {
-			t.Errorf("missing model %+v", want)
-		}
-	}
-	for _, model := range models {
-		if model.CLI != "claude" && model.CLI != "codex" {
-			t.Errorf("non-chat backend model: %+v", model)
-		}
-	}
-}
 
 func TestAPIKeyCommands(t *testing.T) {
 	t.Setenv("OPENROUTING_HOME", t.TempDir())

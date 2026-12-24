@@ -31,7 +31,7 @@ Routing by task kind across existing subscriptions, with the same guard rails on
 
 ## Capabilities and Constraints
 
-- Pages: Chat, Sessions (Live / Prompts / Sessions), Usage, History, Run brief, Accounts, Routes. Right panel: project files and uncommitted diff.
+- Pages: Chat, Sessions (Live / Prompts / Sessions), Usage, History, Run brief, Accounts, Routes, API (the local OpenAI-compatible server and its keys). Right panel: project files and uncommitted diff.
 - Stack: Wails v3, React 18, Vite, plain CSS (`desktop/frontend/src/styles.css`); no UI kit. Bindings in `desktop/frontend/bindings` are generated; do not hand-edit.
 - Window chrome is set in `desktop/main.go` (macOS currently uses a hidden inset title bar and a translucent backdrop).
 - Appearance settings exist today: accent theme (eucalyptus, claude, breeze), light/dark/system mode, wide layout; stored in localStorage `openroute.appearance`.

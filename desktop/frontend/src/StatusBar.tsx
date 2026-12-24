@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../bindings/events'
-import { ChatService, RunService } from '../bindings/openrouting/desktop'
-import type { ChatSummary, RunSnapshot } from '../bindings/openrouting/desktop/models'
+import { APIService, ChatService, RunService } from '../bindings/openrouting/desktop'
+import type { APIStatus, ChatSummary, RunSnapshot } from '../bindings/openrouting/desktop/models'
 import type { Page } from './App'
 import { chatTitle, compact } from './chat'
 import { projectName } from './cockpit'
@@ -16,10 +16,28 @@ export default function StatusBar({ onOpenChat, onPage }: {
 }) {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [run, setRun] = useState<RunSnapshot | null>(null)
+  const [api, setApi] = useState<APIStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    let active = true
+    let pending = false
+    async function poll() {
+      if (pending) return
+      pending = true
+      try {
+        const status = await APIService.Status()
+        if (active) setApi(status)
+      } catch { /* The API page reports status errors. */ }
+      finally { pending = false }
+    }
+    void poll()
+    const timer = window.setInterval(poll, 5000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -107,6 +125,9 @@ export default function StatusBar({ onOpenChat, onPage }: {
     <span className="status-spacer" />
     {error && <span className="status-item status-error" role="status">{error}</span>}
     {chats.length > 0 && <span className="status-item">{compact(tokens)} tokens in running chats</span>}
+    {api?.Running && <button type="button" className="status-item" onClick={() => onPage('api')}>
+      <span className="status-dot" data-live="true" aria-hidden="true" />API :{api.Port}{api.Active > 0 ? ` · ${api.Active} running` : ''}
+    </button>}
     <button type="button" className="status-item" onClick={() => onPage('sessions')}>Sessions</button>
 
     {open && count > 0 && <div className="status-popover" role="dialog" aria-label="Running now">

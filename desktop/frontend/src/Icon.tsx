@@ -21,6 +21,7 @@ const paths = {
   run: <path d="m8 4 12 8-12 8Z" />,
   accounts: <><circle cx="12" cy="8" r="4" /><path d="M4 20v-1a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v1" /></>,
   routes: <><circle cx="6" cy="18" r="2" /><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><path d="M6 16V8m0 8a6 6 0 0 1 6-6h2a4 4 0 0 0 4-2" /></>,
+  api: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16" />,
   panelRight: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M15 5v14" /></>,
   x: <path d="m6 6 12 12M6 18 18 6" />,
   file: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></>,

@@ -15,7 +15,7 @@ type Item = PaletteItem & { icon?: IconName; color?: string; run: () => void }
 
 const pages: [Page, string][] = [
   ['sessions', 'Sessions'], ['usage', 'Usage'], ['history', 'History'],
-  ['run', 'Run brief'], ['accounts', 'Accounts'], ['routes', 'Routes'],
+  ['run', 'Run brief'], ['accounts', 'Accounts'], ['routes', 'Routes'], ['api', 'API'],
 ]
 
 // CommandPalette jumps to a page, project or chat with the keyboard. It only

@@ -33,6 +33,7 @@ func main() {
 			application.NewService(&RoutesService{}),
 			application.NewService(NewLoginService()),
 			application.NewService(NewChatService()),
+			application.NewService(NewAPIService()),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

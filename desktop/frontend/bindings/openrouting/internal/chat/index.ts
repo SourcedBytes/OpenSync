@@ -6,6 +6,7 @@ export type {
     ChatState,
     CostOption,
     Event,
+    Handoff,
     Suggestion,
     TierState,
     Turn,

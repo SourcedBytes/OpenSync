@@ -394,6 +394,17 @@ body {
   padding: 14px 16px;
 }
 
+.api-page .card, .api-page .api-token { display: grid; gap: 12px; }
+.api-page h3 { margin: 0; }
+.api-page .api-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.api-page form.api-row { align-items: end; }
+.api-page input[aria-invalid="true"] { border-color: var(--bad); }
+.api-models button { padding: 2px 7px; border-radius: 999px; font-size: 12px; }
+.api-page pre, .api-page .api-token { padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.api-page pre { margin: 6px 0 0; overflow-x: auto; }
+.api-page .api-token { background: var(--accent-soft); border-color: var(--accent); }
+.api-page code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+
 .run-composer {
   display: grid;
   gap: 12px;
@@ -949,17 +960,17 @@ button:not(:disabled):hover, select:hover {
 
 /* Accounts */
 
-.accounts-page, .routes-page {
+.accounts-page, .routes-page, .api-page {
   display: grid;
   gap: 14px;
 }
 
-.accounts-page h2, .routes-page h2, .login-dialog h2 {
+.accounts-page h2, .routes-page h2, .api-page h2, .login-dialog h2 {
   margin: 0;
   font-size: 14px;
 }
 
-.accounts-page p, .routes-page p { margin: 0; overflow-wrap: anywhere; }
+.accounts-page p, .routes-page p, .api-page p { margin: 0; overflow-wrap: anywhere; }
 .accounts-error, .routes-error { color: var(--bad); }
 .accounts-name { font-weight: 600; }
 .accounts-desc { font-size: 12px; white-space: normal; }

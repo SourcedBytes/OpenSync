@@ -178,6 +178,10 @@ open a page:
   need a real terminal.
 - **Routes**: reorder, change, add and remove each kind's steps in the global
   config or the selected project's. Every save is checked first.
+- **API**: start and stop the [API server](#api-server) while the app is
+  open (optionally whenever it opens), create and revoke keys, and copy the
+  model names and ready-made curl and Python examples. It uses the same keys
+  as `openroute serve`; run one or the other on a given port.
 
 The app itself sends nothing anywhere: it reads local logs and configs, and
 runs your agent CLIs only when you start a chat, a run, a test or a sign-in.
@@ -529,7 +533,7 @@ is optional:
 The ledger's `policy` field records the decision for each run.
 `openroute stats --routing` gives the analytics, `openroute policy show`
 prints the policy in effect, and `openroute doctor` names it. Chats in the
-desktop app are not covered yet.
+desktop app and API server requests are not covered yet.
 
 ## Configuration
 

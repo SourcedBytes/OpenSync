@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { ProjectsService } from '../bindings/openrouting/desktop'
+import { APIService, ProjectsService } from '../bindings/openrouting/desktop'
+import { loadApiPrefs } from './api'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import { Icon } from './Icon'
@@ -10,15 +11,16 @@ import HistoryPage from './pages/HistoryPage'
 import RunPage from './pages/RunPage'
 import AccountsPage from './pages/AccountsPage'
 import RoutesPage from './pages/RoutesPage'
+import ApiPage from './pages/ApiPage'
 import ChatPage from './pages/ChatPage'
 import SessionsPage from './pages/SessionsPage'
 import StatusBar from './StatusBar'
 import CommandPalette from './CommandPalette'
 import { shortcutLabel } from './palette'
 
-export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes' | 'sessions'
+export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes' | 'sessions' | 'api'
 
-const titles: Record<Page, string> = { chat: 'Chat', run: 'Run brief', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes', sessions: 'Sessions' }
+const titles: Record<Page, string> = { chat: 'Chat', run: 'Run brief', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes', sessions: 'Sessions', api: 'API' }
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => {
@@ -33,6 +35,14 @@ export default function App() {
     const saved = Number(localStorage.getItem('openroute.panelWidth') || '380')
     return Number.isFinite(saved) ? clampPanelWidth(saved) : 380
   })
+  const apiAutostartChecked = useRef(false)
+
+  useEffect(() => {
+    if (apiAutostartChecked.current) return
+    apiAutostartChecked.current = true
+    const p = loadApiPrefs()
+    if (p.autostart) APIService.Start(p.port).catch(() => {})
+  }, [])
 
   useEffect(() => {
     localStorage.setItem('openroute.page', page)
@@ -95,6 +105,7 @@ export default function App() {
           {page === 'history' && <HistoryPage projectID={projectID} />}
           {page === 'accounts' && <AccountsPage projectID={projectID} />}
           {page === 'routes' && <RoutesPage projectID={projectID} />}
+          {page === 'api' && <ApiPage />}
           {page === 'sessions' && <SessionsPage onOpenChat={openChat} />}
         </div>
       </main>

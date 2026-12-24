@@ -2,24 +2,18 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"openrouting/internal/accounts"
 	"openrouting/internal/apikey"
 	"openrouting/internal/apiserver"
-	"openrouting/internal/chat"
 	"openrouting/internal/config"
 	"openrouting/internal/ojson"
 	"openrouting/internal/projects"
@@ -115,22 +109,6 @@ func (a *app) serveCommand() *cobra.Command {
 	return cmd
 }
 
-func modelsFor(cfg *ojson.Object) []apiserver.Model {
-	tiers := chat.SettingsFrom(cfg).Tiers
-	var models []apiserver.Model
-	for _, account := range accounts.List(cfg) {
-		if !chat.SupportsChat(account.CLI) {
-			continue
-		}
-		name, cli := account.Name, account.CLI.Name
-		models = append(models, apiserver.Model{ID: name, Account: name, CLI: cli})
-		for _, tier := range tiers[cli] {
-			models = append(models, apiserver.Model{ID: name + "/" + tier.Model, Account: name, CLI: cli, Model: tier.Model})
-		}
-	}
-	return models
-}
-
 func cmdServe(root, dir string, port, maxConcurrent int) (int, error) {
 	load := func() (*ojson.Object, error) {
 		project, err := projects.Resolve(root, false)
@@ -140,59 +118,18 @@ func cmdServe(root, dir string, port, maxConcurrent int) (int, error) {
 		return config.Load(project.ConfigPath())
 	}
 	store := apikey.DefaultStore()
-	api := apiserver.Config{
-		Verify: store.Verify,
-		Touch:  func(name string) { _ = store.Touch(name, time.Now().UTC()) },
-		Models: func() ([]apiserver.Model, error) {
-			cfg, err := load()
-			if err != nil {
-				return nil, err
-			}
-			return modelsFor(cfg), nil
-		},
-		Target: func(account string) (chat.Target, error) {
-			cfg, err := load()
-			if err != nil {
-				return chat.Target{}, err
-			}
-			return chat.ResolveTarget(cfg, account)
-		},
-		Start: func(spec chat.Spec, prompt string) (chat.Runner, error) {
-			run, err := chat.StartTurn(spec, prompt)
-			if err != nil {
-				return nil, err
-			}
-			return run, nil
-		},
-		Dir:           dir,
-		MaxConcurrent: maxConcurrent,
-	}
-	models, err := api.Models()
+	cfg, err := load()
 	if err != nil {
 		return 1, err
 	}
+	models := apiserver.ModelsFor(cfg)
 	keys, err := store.List()
 	if err != nil {
 		return 1, err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return 1, err
-	}
-	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	server, err := apiserver.Listen(port, apiserver.LocalConfig(load, store, dir, maxConcurrent))
 	if err != nil {
 		return 1, err
-	}
-	defer listener.Close()
-	// Track requests so shutdown can wait for their CLIs to be stopped.
-	var inflight sync.WaitGroup
-	handler := apiserver.New(api)
-	server := &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			inflight.Add(1)
-			defer inflight.Done()
-			handler.ServeHTTP(w, r)
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
 	}
 	// runner.HandleSignals exits at once on these signals, which would leave
 	// running CLIs behind; serve shuts down itself instead.
@@ -201,7 +138,7 @@ func cmdServe(root, dir string, port, maxConcurrent int) (int, error) {
 	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 
-	fmt.Fprintf(Stdout, "openroute API on http://%s/v1\n", listener.Addr())
+	fmt.Fprintf(Stdout, "openroute API on http://%s/v1\n", server.Addr())
 	fmt.Fprintln(Stdout, "Models:")
 	for _, model := range models {
 		fmt.Fprintln(Stdout, "  "+model.ID)
@@ -210,25 +147,15 @@ func cmdServe(root, dir string, port, maxConcurrent int) (int, error) {
 		fmt.Fprintln(Stdout, "No API keys yet: create one with `openroute key create NAME`")
 	}
 
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(listener) }()
 	select {
-	case err := <-served:
-		if !errors.Is(err, http.ErrServerClosed) {
+	case err := <-server.Done():
+		if err != nil {
 			return 1, err
 		}
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
-		}
-		done := make(chan struct{})
-		go func() { inflight.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-		}
+		_ = server.Shutdown(shutdown)
 	}
 	return 0, nil
 }

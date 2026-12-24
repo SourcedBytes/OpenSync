@@ -27,6 +27,7 @@ const workspace = {
   run: 'Run brief',
   accounts: 'Accounts',
   routes: 'Routes',
+  api: 'API',
 }
 const addProject = '__add_project__'
 
