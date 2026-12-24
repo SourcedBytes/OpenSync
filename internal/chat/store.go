@@ -36,25 +36,25 @@ type Turn struct {
 }
 
 type Chat struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	Project       string    `json:"project"`
-	Account       string    `json:"account"`
-	Backend       string    `json:"backend"`
-	Mode          string    `json:"mode"`
-	Model         string    `json:"model"`
-	SessionID     string    `json:"session_id"`
-	Budget        int64     `json:"budget"`
-	ContextWindow int64     `json:"context_window"`
-	Turns         []Turn    `json:"turns"`
-	Seed          string    `json:"seed,omitempty"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Project       string `json:"project"`
+	Account       string `json:"account"`
+	Backend       string `json:"backend"`
+	Mode          string `json:"mode"`
+	Model         string `json:"model"`
+	SessionID     string `json:"session_id"`
+	Budget        int64  `json:"budget"`
+	ContextWindow int64  `json:"context_window"`
+	Turns         []Turn `json:"turns"`
+	Seed          string `json:"seed,omitempty"`
 	// Handoff is context for the next turn after another account took over;
 	// it is sent once, with that turn's prompt.
-	Handoff  string    `json:"handoff,omitempty"`
-	Handoffs []Handoff `json:"handoffs,omitempty"`
-	SeededFrom    string    `json:"seeded_from"`
-	Created       time.Time `json:"created"`
-	Updated       time.Time `json:"updated"`
+	Handoff    string    `json:"handoff,omitempty"`
+	Handoffs   []Handoff `json:"handoffs,omitempty"`
+	SeededFrom string    `json:"seeded_from"`
+	Created    time.Time `json:"created"`
+	Updated    time.Time `json:"updated"`
 }
 
 func NewID() string {
