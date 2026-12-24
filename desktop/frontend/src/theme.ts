@@ -57,6 +57,12 @@ export function useAppearance(): [Appearance, (next: Appearance) => void] {
     return () => media.removeEventListener('change', apply)
   }, [appearance])
 
+  useEffect(() => {
+    void import('../bindings/openrouting/desktop')
+      .then(({ AppearanceService }) => AppearanceService.SetMode(appearance.mode))
+      .catch(() => {})
+  }, [appearance.mode])
+
   return [appearance, next => {
     saveAppearance(localStorage, next)
     setAppearance(next)

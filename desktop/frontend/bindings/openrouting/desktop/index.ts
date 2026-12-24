@@ -3,6 +3,7 @@
 
 import * as APIService from "./apiservice.js";
 import * as AccountsService from "./accountsservice.js";
+import * as AppearanceService from "./appearanceservice.js";
 import * as ChatService from "./chatservice.js";
 import * as FilesService from "./filesservice.js";
 import * as HistoryService from "./historyservice.js";
@@ -14,6 +15,7 @@ import * as UsageService from "./usageservice.js";
 export {
     APIService,
     AccountsService,
+    AppearanceService,
     ChatService,
     FilesService,
     HistoryService,
