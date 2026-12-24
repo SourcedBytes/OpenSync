@@ -7,13 +7,19 @@ Add a line under Unreleased with every change people will notice. When the
 version is bumped, rename that heading to the new version and date; a test
 fails if the current version has no notes.
 
-## Unreleased
+## 0.10.0 (2026-12-24)
+
+openroute now tells you when there is a new version, shows what changed, and can update the desktop app for you.
 
 ### New
 
 - **The desktop app tells you when there is a new version**, shows what changed, and on macOS and Windows can install it and restart. On Linux it opens the download page. You can turn the check off in the settings menu at the bottom of the sidebar.
 - **What's new:** after an update, the app shows the notes for the version you now have.
 - **`openroute changelog`** prints the notes for your version. In a terminal, `openroute` also mentions a new version at most once a day; set `OPENROUTE_NO_UPDATE_CHECK=1` to turn that off.
+
+Install this version by hand one last time: 0.9.2 and older can't update themselves. The command-line version tells you about updates but doesn't install them. Updating from inside the app was tested on macOS; on Windows it was only tested automatically.
+
+Configs written for 0.9.x work unchanged.
 
 ## 0.9.2 (2026-12-24)
 

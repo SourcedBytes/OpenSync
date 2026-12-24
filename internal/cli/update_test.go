@@ -97,7 +97,7 @@ func updateFixture(t *testing.T) (updateNotice, *time.Time, *atomic.Int32, strin
 		now: func() time.Time { return now },
 		checker: func(context.Context, string) ([]update.Release, error) {
 			calls.Add(1)
-			return []update.Release{{Version: "0.9.3", URL: "https://example.invalid"}}, nil
+			return []update.Release{{Version: testNewer, URL: "https://example.invalid"}}, nil
 		},
 		terminal: func() bool { return true },
 		wait:     time.Second,
@@ -106,8 +106,11 @@ func updateFixture(t *testing.T) (updateNotice, *time.Time, *atomic.Int32, strin
 	return n, &now, &calls, filepath.Join(home, "update-check.json")
 }
 
-const testUpdateMessage = "\nopenroute 0.9.3 is available (you have " + Version + ").\n" +
-	"What's new and downloads: https://github.com/" + update.Repository + "/releases/tag/v0.9.3\n"
+// testNewer is higher than any version openroute will have, so bumping Version can't break these tests.
+const testNewer = "99.0.0"
+
+const testUpdateMessage = "\nopenroute " + testNewer + " is available (you have " + Version + ").\n" +
+	"What's new and downloads: https://github.com/" + update.Repository + "/releases/tag/v" + testNewer + "\n"
 
 func TestUpdateNoticeDaily(t *testing.T) {
 	n, now, calls, path := updateFixture(t)
@@ -125,7 +128,7 @@ func TestUpdateNoticeDaily(t *testing.T) {
 			t.Fatalf("invocation %d: code=%d stderr=%q calls=%d", i, code, stderr, calls.Load())
 		}
 		if wantErr != "" {
-			want := updateState{Checked: now.Unix(), Latest: "0.9.3", Notified: now.Unix()}
+			want := updateState{Checked: now.Unix(), Latest: testNewer, Notified: now.Unix()}
 			if got := readUpdateState(path, *now); got != want {
 				t.Fatalf("state=%+v, want %+v", got, want)
 			}
@@ -187,7 +190,7 @@ func TestUpdateNoticeSilent(t *testing.T) {
 
 func TestUpdateNoticeFailed(t *testing.T) {
 	n, now, calls, path := updateFixture(t)
-	writeUpdateState(path, updateState{Checked: now.Add(-25 * time.Hour).Unix(), Latest: "0.9.3"})
+	writeUpdateState(path, updateState{Checked: now.Add(-25 * time.Hour).Unix(), Latest: testNewer})
 	n.checker = func(context.Context, string) ([]update.Release, error) {
 		calls.Add(1)
 		return nil, errors.New("offline")
@@ -197,7 +200,7 @@ func TestUpdateNoticeFailed(t *testing.T) {
 	if first != testUpdateMessage || second != "" || calls.Load() != 1 {
 		t.Fatalf("first=%q second=%q calls=%d", first, second, calls.Load())
 	}
-	if got := readUpdateState(path, *now); got.Checked != now.Unix() || got.Latest != "0.9.3" {
+	if got := readUpdateState(path, *now); got.Checked != now.Unix() || got.Latest != testNewer {
 		t.Fatalf("state=%+v", got)
 	}
 }
@@ -230,7 +233,7 @@ func TestUpdateNoticeState(t *testing.T) {
 	for _, name := range []string{"corrupt", "future checked", "future notified", "invalid latest"} {
 		t.Run(name, func(t *testing.T) {
 			n, now, calls, path := updateFixture(t)
-			state := updateState{Checked: now.Unix(), Latest: "0.9.3", Notified: now.Unix()}
+			state := updateState{Checked: now.Unix(), Latest: testNewer, Notified: now.Unix()}
 			wantErr, wantCalls := testUpdateMessage, int32(1)
 			switch name {
 			case "corrupt":
@@ -242,7 +245,7 @@ func TestUpdateNoticeState(t *testing.T) {
 			case "future notified":
 				state.Notified++
 			case "invalid latest":
-				state.Latest, state.Notified = "0.9.3/invalid", 0
+				state.Latest, state.Notified = testNewer+"/invalid", 0
 				wantErr, wantCalls = "", 0
 			}
 			if name != "corrupt" {
