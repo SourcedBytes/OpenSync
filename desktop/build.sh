@@ -8,6 +8,10 @@
 # WebKitGTK 4.1, through Wails' gtk3 build tag), for amd64 and arm64.
 # darwin adds private_mac_apis so the webview can be transparent over the
 # window's vibrancy; that build is not for the Mac App Store.
+#
+# The macOS app and the Linux archives contain the licence and third-party
+# notices. The single-file programs can't, so attach the copies this script
+# leaves in desktop/release/ to every release as well.
 set -eu
 
 cd "$(dirname "$0")"
@@ -19,6 +23,7 @@ FLAGS="-trimpath -buildvcs=false -tags production"
 TARGETS=${1:-all}
 
 log() { printf '== %s\n' "$*"; }
+copy_notices() { cp ../LICENSE ../THIRD_PARTY_NOTICES.txt "$1/"; }
 
 frontend() {
 	log "frontend"
@@ -38,6 +43,7 @@ darwin() {
 	lipo -create -output "$app/Contents/MacOS/openroute" "$tmp/openroute-arm64" "$tmp/openroute-amd64"
 	cp build/darwin/Info.plist "$app/Contents/Info.plist"
 	cp build/darwin/icons.icns "$app/Contents/Resources/icons.icns"
+	copy_notices "$app/Contents/Resources"
 	codesign --force --deep --sign - "$app"
 	codesign --verify --deep --strict "$app"
 	rm -f "$OUT/openroute-desktop-darwin-universal.zip"
@@ -71,6 +77,7 @@ linux() {
 		mkdir -p "$pkg"
 		mv "$OUT/.linux-$arch" "$pkg/openroute-desktop"
 		if command -v sips >/dev/null; then sips -z 512 512 build/appicon.png --out "$pkg/openroute.png" >/dev/null; else cp build/appicon.png "$pkg/openroute.png"; fi
+		copy_notices "$pkg"
 		sed 's#^Exec=.*#Exec=openroute-desktop#' build/linux/desktop >"$pkg/openroute.desktop"
 		cat >"$pkg/install.sh" <<'EOF'
 #!/bin/sh
@@ -91,6 +98,7 @@ EOF
 }
 
 mkdir -p "$OUT"
+copy_notices "$OUT"
 frontend
 case $TARGETS in
 darwin) darwin ;;
