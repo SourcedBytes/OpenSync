@@ -20,6 +20,7 @@ func main() {
 	}
 
 	fixPath()
+	appearance := &AppearanceService{}
 	app := application.New(application.Options{
 		Name:        "openroute",
 		Description: "Route coding briefs to agent CLIs",
@@ -34,6 +35,7 @@ func main() {
 			application.NewService(NewLoginService()),
 			application.NewService(NewChatService()),
 			application.NewService(NewAPIService()),
+			application.NewService(appearance),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -49,7 +51,7 @@ func main() {
 	if runtime.GOOS == "windows" {
 		background = application.BackgroundTypeTranslucent
 	}
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	appearance.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:          "openroute",
 		BackgroundType: background,
 		Windows: application.WindowsWindow{

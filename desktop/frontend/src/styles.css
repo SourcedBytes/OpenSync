@@ -590,9 +590,23 @@ button, select {
   font: inherit;
 }
 
-button:not(:disabled):hover, select:hover {
+button:not(:disabled):hover {
   background: var(--hover);
 }
+
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 26px;
+  background-color: var(--panel-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3.5 5 7l3.5-3.5' fill='none' stroke='%238a8a8a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px;
+}
+
+select:where(:not(:disabled)):hover { background-color: var(--hover); }
+select:disabled { opacity: 0.6; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -1535,6 +1549,11 @@ button.accounts-danger:not(:disabled) { border-color: var(--bad); color: var(--b
   font-variant-numeric: tabular-nums;
 }
 
+select.composer-chip {
+  padding-right: 26px;
+  background-color: transparent;
+}
+
 .composer-chip input, .chat-raise-budget input {
   width: 10ch;
   padding: 2px 4px;
@@ -1754,10 +1773,11 @@ button.accounts-danger:not(:disabled) { border-color: var(--bad); color: var(--b
   padding: 5px 9px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--panel-2);
   color: var(--text);
   font: inherit;
 }
+.cockpit button, .cockpit input { background: var(--panel-2); }
+.cockpit select { padding-right: 26px; }
 .cockpit button:not(:disabled) { cursor: pointer; }
 .cockpit button:hover:not(:disabled) { background: var(--hover); }
 .cockpit :disabled { color: var(--text-3); }
