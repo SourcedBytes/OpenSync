@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,8 @@ func TestStoreLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.Mode().Perm(); got != want {
+		// Windows has no Unix permission bits.
+		if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != want {
 			t.Errorf("%s: mode = %04o, want %04o", path, got, want)
 		}
 	}

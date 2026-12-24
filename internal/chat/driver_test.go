@@ -36,6 +36,11 @@ func TestDriverArgs(t *testing.T) {
 	}
 }
 
+// driverTimeout only guards against a hang. macOS checks every new executable on
+// its first run, which can take seconds on a busy machine. It stays below the
+// fake CLIs' 30-second sleeps, so a turn that isn't stopped still fails.
+const driverTimeout = 20 * time.Second
+
 func startFakeTurn(t *testing.T, spec Spec, prompt, script string) *Run {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -55,7 +60,7 @@ func startFakeTurn(t *testing.T, spec Spec, prompt, script string) *Run {
 
 func collectDriverEvents(t *testing.T, r *Run) []Event {
 	t.Helper()
-	timer := time.NewTimer(4 * time.Second)
+	timer := time.NewTimer(driverTimeout)
 	defer timer.Stop()
 	var events []Event
 	for {
@@ -94,7 +99,7 @@ while IFS= read -r line; do :; done
 		if want := (Event{Kind: KindText, Text: "initial\n\"prompt\""}); got != want {
 			t.Fatalf("first event = %+v, want %+v", got, want)
 		}
-	case <-time.After(4 * time.Second):
+	case <-time.After(driverTimeout):
 		t.Fatal("no event for initial prompt")
 	}
 	if err := r.Steer("steered"); err != nil {
@@ -155,8 +160,8 @@ exec sleep 30
 	if got := collectDriverEvents(t, r); !slices.Equal(got, want) || !r.Stopped() || r.Used() != 1000 {
 		t.Fatalf("events = %+v, stopped = %v, used = %d; want %+v, stopped, and 1000", got, r.Stopped(), r.Used(), want)
 	}
-	if elapsed := time.Since(start); elapsed >= 4*time.Second {
-		t.Fatalf("budget stop took %s, want under 4s", elapsed)
+	if elapsed := time.Since(start); elapsed >= driverTimeout {
+		t.Fatalf("budget stop took %s, want under %s", elapsed, driverTimeout)
 	}
 }
 

@@ -38,7 +38,7 @@ func TestChatServiceResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHome := filepath.Join(userHome, ".codex-2")
+	wantHome := userHome + "/.codex-2" // Only the ~ is replaced.
 	if target.CLI != "codex" || target.Bin != "codex" || target.Home != wantHome ||
 		!slices.Equal(target.Env, []string{"CODEX_HOME=" + wantHome}) || !slices.Contains(target.LimitPatterns, "usage limit") {
 		t.Fatalf("unexpected target: %+v", target)

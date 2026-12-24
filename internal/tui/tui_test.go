@@ -115,6 +115,7 @@ func start(t *testing.T, global string) (*driver, *fakes, string) {
 	home := t.TempDir()
 	t.Setenv("OPENROUTING_HOME", filepath.Join(home, "or"))
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("OPENROUTING_PROJECT", "")
 	os.MkdirAll(filepath.Join(home, "or"), 0o755)
 	if global != "" {
