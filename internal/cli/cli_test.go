@@ -572,9 +572,10 @@ func TestFallsBackToSecondAccount(t *testing.T) {
 			map[string]any{"backend": "acct-a"}, map[string]any{"backend": "acct-b"}}}},
 	})
 	home, _ := os.UserHomeDir()
+	dir, _ := json.Marshal(home + "/.acct-b")
 	code, out, errS := e.cli(str(goodBrief), "run", "code")
 	if code != 0 || !strings.Contains(errS, "acct-a unavailable") ||
-		!strings.Contains(out, `ENV {"OR_TEST_DIR": "`+home+`/.acct-b", "OR_TEST_PLAIN": "a~b"}`) {
+		!strings.Contains(out, `ENV {"OR_TEST_DIR": `+string(dir)+`, "OR_TEST_PLAIN": "a~b"}`) {
 		t.Fatalf("code %d\n%s\n%s", code, out, errS)
 	}
 	if code, out, errS := e.cli(nil, "stats"); code != 0 || !strings.Contains(out, "acct-b") {

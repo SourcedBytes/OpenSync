@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -28,7 +27,7 @@ func TestResolveTarget(t *testing.T) {
 	if target.CLI != "claude" {
 		t.Errorf("CLI = %q, want claude", target.CLI)
 	}
-	want := "CLAUDE_CONFIG_DIR=" + filepath.Join(home, ".claude-2")
+	want := "CLAUDE_CONFIG_DIR=" + home + "/.claude-2" // Only the ~ is replaced.
 	if !slices.Contains(target.Env, want) {
 		t.Errorf("Env = %q, want entry %q", target.Env, want)
 	}
