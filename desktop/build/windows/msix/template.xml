@@ -17,7 +17,7 @@
         PackageDisplayName="openroute"
         PublisherName="CN=Curmens"
         PublisherDisplayName="Curmens"
-        Version="0.9.1.0"
+        Version="0.9.2.0"
         PackageDescription="Route coding briefs to agent CLIs">
         <Capabilities>
             <Capability Name="runFullTrust" />
