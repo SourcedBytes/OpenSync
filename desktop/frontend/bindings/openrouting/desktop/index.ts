@@ -11,6 +11,7 @@ import * as LoginService from "./loginservice.js";
 import * as ProjectsService from "./projectsservice.js";
 import * as RoutesService from "./routesservice.js";
 import * as RunService from "./runservice.js";
+import * as UpdateService from "./updateservice.js";
 import * as UsageService from "./usageservice.js";
 export {
     APIService,
@@ -23,6 +24,7 @@ export {
     ProjectsService,
     RoutesService,
     RunService,
+    UpdateService,
     UsageService
 };
 
@@ -70,6 +72,8 @@ export type {
     StepInfo,
     TestResult,
     TurnChange,
+    UpdateRelease,
+    UpdateStatus,
     UsageQuery,
     UsageReport
 } from "./models.js";

@@ -2,11 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import * as $events from '../bindings/events'
 import { ChatService } from '../bindings/openrouting/desktop'
+import type { UpdateStatus } from '../bindings/openrouting/desktop/models'
 import type { ChatState } from '../bindings/openrouting/internal/chat/models'
 import type { Page } from './App'
 import { budgetTone, compact, fillTone, percent, scoreTone } from './chat'
 import { Icon } from './Icon'
 import { useAppearance } from './theme'
+import type { useUpdates } from './useUpdates'
 
 const modes = [
   ['system', 'monitor', 'System'],
@@ -19,7 +21,15 @@ const themes = [
   ['breeze', 'Breeze', '#2f7ec8'],
 ] as const
 
-export default function UsageWidget({ chatID, onPage }: { chatID: string; onPage: (page: Page) => void }) {
+export type UpdateSettingsProps = {
+  updates: ReturnType<typeof useUpdates>
+  onViewUpdate: (status: UpdateStatus) => void
+  onWhatsNew: () => void
+}
+
+export default function UsageWidget({ chatID, onPage, updates, onViewUpdate, onWhatsNew }: UpdateSettingsProps & {
+  chatID: string; onPage: (page: Page) => void
+}) {
   const [state, setState] = useState<ChatState | null>(null)
   const [open, setOpen] = useState(false)
   const [appearance, setAppearance] = useAppearance()
@@ -68,6 +78,9 @@ export default function UsageWidget({ chatID, onPage }: { chatID: string; onPage
   const chat = current?.Chat
   const fill = current?.Score.Fill ?? 0
   const context = percent(fill, 1)
+  const { manualStatus, error, checking, releaseNotes } = updates
+  const version = releaseNotes?.current.Version ?? updates.status?.Current
+  const manualRelease = manualStatus?.Releases?.[0]
 
   return <div ref={root}>
     <button ref={trigger} type="button" className="sidebar-row usage-trigger" aria-haspopup="dialog"
@@ -109,6 +122,25 @@ export default function UsageWidget({ chatID, onPage }: { chatID: string; onPage
         onClick={() => setAppearance({ ...appearance, wide: !appearance.wide })}>
         Wide mode <span className="usage-switch" aria-hidden="true" />
       </button>
+      <section className="usage-section">
+        <h2>Updates</h2>
+        <p>{version ? `openroute ${version}` : 'openroute'}</p>
+        <div className="usage-update-actions">
+          <button type="button" disabled={checking} onClick={() => { void updates.check() }}>Check for updates</button>
+          <button type="button" disabled={!releaseNotes} aria-haspopup="dialog"
+            onClick={() => { setOpen(false); onWhatsNew() }}>What's new</button>
+        </div>
+        <div className="usage-update-result">
+          <p role="status">{error ?? (manualRelease ? `${manualRelease.Version} is available` : manualStatus ? 'You have the latest version.' : '')}</p>
+          {manualStatus && manualRelease && <button type="button" aria-haspopup="dialog"
+            onClick={() => { setOpen(false); onViewUpdate(manualStatus) }}>View</button>}
+        </div>
+        <button type="button" className="sidebar-row usage-wide" role="switch" aria-checked={updates.prefs.auto}
+          onClick={() => updates.setAuto(!updates.prefs.auto)}>
+          Check automatically <span className="usage-switch" aria-hidden="true" />
+        </button>
+        <p>Asks GitHub for new versions. No account or usage data is sent.</p>
+      </section>
       <div className="usage-links">
         {(['accounts', 'routes'] as const).map(page => <button key={page} type="button" className="sidebar-row"
           onClick={() => { setOpen(false); onPage(page) }}>

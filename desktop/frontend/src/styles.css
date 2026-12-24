@@ -1950,6 +1950,27 @@ select.composer-chip {
 
 .login-dialog::backdrop { background: rgba(0, 0, 0, 0.25); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 
+.update-dialog { width: min(620px, calc(100vw - 48px)); }
+.update-dialog[open] { display: flex; flex-direction: column; }
+.update-notes {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.update-release + .update-release { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.update-release h3 { margin: 0 0 6px; }
+.update-release time { margin-inline-start: 6px; color: var(--text-2); font-size: 12px; font-weight: normal; }
+.update-progress progress { width: 100%; accent-color: var(--accent); }
+.update-actions { flex-wrap: wrap; justify-content: flex-start; }
+.usage-section .usage-wide { padding-inline: 0; }
+.usage-update-actions, .usage-update-result { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.usage-update-result:has(> p:empty) { display: none; }
+.status-bar button.status-update:not(:disabled) { color: var(--accent-text); background: var(--accent); font-weight: 600; }
+.status-bar button.status-update:not(:disabled):hover { color: var(--accent-text); background: var(--accent); filter: brightness(0.9); }
+
 /* The top bar floats; pages scroll under it. */
 .center { position: relative; }
 .center > .top-bar {

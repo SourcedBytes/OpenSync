@@ -88,12 +88,25 @@ func (a *app) root() *cobra.Command {
 
 // Main runs openroute with args (without the program name) and returns the exit code.
 func Main(args []string) int {
+	return mainWithUpdate(args, defaultUpdateNotice())
+}
+
+func mainWithUpdate(args []string, notice updateNotice) int {
 	a := &app{v: viper.New()}
 	root := a.root()
 	root.SetArgs(args)
 	root.SetOut(Stdout)
 	root.SetErr(Stderr)
 	root.SetIn(Stdin)
+	var finishUpdate func()
+	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		finishUpdate = notice.start(cmd)
+	}
+	defer func() {
+		if finishUpdate != nil {
+			finishUpdate()
+		}
+	}()
 	cmd, err := root.ExecuteC()
 	if err == nil {
 		return a.code

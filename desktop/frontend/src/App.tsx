@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { APIService, ProjectsService } from '../bindings/openrouting/desktop'
+import type { UpdateStatus } from '../bindings/openrouting/desktop/models'
 import { loadApiPrefs } from './api'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
@@ -17,12 +18,25 @@ import SessionsPage from './pages/SessionsPage'
 import StatusBar from './StatusBar'
 import CommandPalette from './CommandPalette'
 import { shortcutLabel } from './palette'
+import UpdateDialog, { type UpdateDialogContent } from './UpdateDialog'
+import { offered, updatePrefsKey } from './updates'
+import { useUpdates } from './useUpdates'
 
 export type Page = 'chat' | 'run' | 'usage' | 'history' | 'accounts' | 'routes' | 'sessions' | 'api'
 
 const titles: Record<Page, string> = { chat: 'Chat', run: 'Run brief', usage: 'Usage', history: 'History', accounts: 'Accounts', routes: 'Routes', sessions: 'Sessions', api: 'API' }
 
 export default function App() {
+  const [existingUser] = useState(() => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith('openroute.') && key !== updatePrefsKey) return true
+    }
+    return false
+  })
+  const updates = useUpdates(existingUser)
+  const [updateDialog, setUpdateDialog] = useState<UpdateDialogContent | null>(null)
+  const [dismissedUnseen, setDismissedUnseen] = useState(false)
   const [page, setPage] = useState<Page>(() => {
     const saved = localStorage.getItem('openroute.page')
     return saved && saved in titles ? saved as Page : 'usage'
@@ -84,12 +98,31 @@ export default function App() {
     return true
   }
 
+  const update = offered(updates.status?.Releases ?? null, updates.prefs.skipped)
+  const notes = updates.releaseNotes
+  const dialog = updateDialog ?? (!dismissedUnseen && notes?.unseen.length
+    ? { mode: 'whatsNew' as const, current: notes.current.Version, entries: notes.unseen }
+    : null)
+
+  function viewUpdate(status: UpdateStatus) {
+    const newest = status.Releases?.[0]
+    if (newest) setUpdateDialog({ mode: 'available', status, newest })
+  }
+
+  function closeUpdate() {
+    if (dialog?.mode === 'whatsNew') setDismissedUnseen(true)
+    setUpdateDialog(null)
+  }
+
   return (
     <div className="app-frame">
     <div className="shell" data-collapsed={collapsed} data-panel={panel}
       style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}>
       <Sidebar page={page} onPage={setPage} projectID={projectID} onProject={selectProject}
-        chatID={chatID} onChat={setChatID} onCollapse={() => setCollapsed(true)} />
+        chatID={chatID} onChat={setChatID} onCollapse={() => setCollapsed(true)} updates={updates}
+        onViewUpdate={viewUpdate} onWhatsNew={() => {
+          if (notes) setUpdateDialog({ mode: 'whatsNew', current: notes.current.Version, entries: [notes.current] })
+        }} />
       <main className="center">
         <TopBar title={titles[page]} onExpand={collapsed ? () => setCollapsed(false) : undefined}
           left={<button type="button" className="shell-icon-button" aria-label="Search and jump"
@@ -111,7 +144,10 @@ export default function App() {
       </main>
       {panel && <RightPanel key={projectID} projectID={projectID} width={panelWidth} onWidth={setPanelWidth} onClose={() => setPanel(false)} />}
     </div>
-    <StatusBar onOpenChat={openChat} onPage={setPage} />
+    <StatusBar onOpenChat={openChat} onPage={setPage} updateVersion={update?.Version}
+      onUpdate={() => { if (updates.status) viewUpdate(updates.status) }} />
+    {dialog && <UpdateDialog key={dialog.mode} content={dialog} onClose={closeUpdate}
+      onSkip={version => { updates.setSkipped(version); closeUpdate() }} />}
     <CommandPalette onPage={setPage} onProject={selectProject} onOpenChat={openChat}
       onNewChat={() => { setPage('chat'); setChatID('') }} />
     </div>

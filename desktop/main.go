@@ -7,6 +7,7 @@ import (
 	"runtime"
 
 	"openrouting/internal/cli"
+	"openrouting/internal/update"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -21,6 +22,17 @@ func main() {
 
 	fixPath()
 	appearance := &AppearanceService{}
+	chatService := NewChatService()
+	runService := NewRunService()
+	apiService := NewAPIService()
+	updateService := &UpdateService{
+		check:   (update.Checker{BaseURL: updateBaseURL}).Newer,
+		blocked: executableUpdateBlocked,
+		busy: func() string {
+			latest := runService.Latest()
+			return updateBusy(len(chatService.manager.Running()), latest != nil && latest.Done == nil, apiService.Status().Active)
+		},
+	}
 	app := application.New(application.Options{
 		Name:        "openroute",
 		Description: "Route coding briefs to agent CLIs",
@@ -29,13 +41,14 @@ func main() {
 			application.NewService(&ProjectsService{}),
 			application.NewService(&FilesService{}),
 			application.NewService(&HistoryService{}),
-			application.NewService(NewRunService()),
+			application.NewService(runService),
 			application.NewService(&AccountsService{}),
 			application.NewService(&RoutesService{}),
 			application.NewService(NewLoginService()),
-			application.NewService(NewChatService()),
-			application.NewService(NewAPIService()),
+			application.NewService(chatService),
+			application.NewService(apiService),
 			application.NewService(appearance),
+			application.NewService(updateService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -44,6 +57,11 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	if err := initUpdateInstaller(app.Updater); err != nil {
+		log.Printf("Could not set up updates: %v", err)
+	} else {
+		updateService.installer = app.Updater
+	}
 	// macOS draws its vibrancy through the Mac backdrop below (the webview is
 	// transparent only in builds with -tags private_mac_apis). Windows 11 gets
 	// Mica; Linux keeps a solid window, which the frontend also assumes.

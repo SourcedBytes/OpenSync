@@ -7,10 +7,10 @@ import type { Page } from './App'
 import { chatTitle } from './chat'
 import { errorText, recentGroup, timeAgo } from './format'
 import { Icon } from './Icon'
-import UsageWidget from './UsageWidget'
+import UsageWidget, { type UpdateSettingsProps } from './UsageWidget'
 import { projectColor } from './platform'
 
-type SidebarProps = {
+type SidebarProps = UpdateSettingsProps & {
   page: Page
   onPage: (page: Page) => void
   projectID: string
@@ -31,7 +31,8 @@ const workspace = {
 }
 const addProject = '__add_project__'
 
-export default function Sidebar({ page, onPage, projectID, onProject, chatID, onChat, onCollapse }: SidebarProps) {
+export default function Sidebar({ page, onPage, projectID, onProject, chatID, onChat, onCollapse,
+  updates, onViewUpdate, onWhatsNew }: SidebarProps) {
   const [projects, setProjects] = useState<ProjectInfo[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -109,7 +110,8 @@ export default function Sidebar({ page, onPage, projectID, onProject, chatID, on
         !busy && <p className="sidebar-muted">Pick a project to see its chats.</p>}
     </nav>
     <div className="sidebar-footer">
-      <UsageWidget chatID={page === 'chat' ? chatID : ''} onPage={onPage} />
+      <UsageWidget chatID={page === 'chat' ? chatID : ''} onPage={onPage} updates={updates}
+        onViewUpdate={onViewUpdate} onWhatsNew={onWhatsNew} />
     </div>
   </aside>
 }
