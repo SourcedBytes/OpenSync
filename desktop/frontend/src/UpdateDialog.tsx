@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Browser, Events } from '@wailsio/runtime'
 import { UpdateService } from '../bindings/openrouting/desktop'
-import type { UpdateRelease, UpdateStatus } from '../bindings/openrouting/desktop/models'
+import type { FailedUpdate, UpdateRelease, UpdateStatus } from '../bindings/openrouting/desktop/models'
 import { errorText } from './format'
 import MarkdownText from './Markdown'
 
 export type UpdateDialogContent =
   | { mode: 'available'; status: UpdateStatus; newest: UpdateRelease }
   | { mode: 'whatsNew'; current: string; entries: UpdateRelease[] }
+  | { mode: 'failed'; failed: FailedUpdate }
 
 type Progress = { phase: 'Downloading…' | 'Checking the download…' | 'Installing…'; percent?: number }
 
@@ -21,7 +22,8 @@ export default function UpdateDialog({ content, onClose, onSkip }: {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [error, setError] = useState<string | null>(null)
   const available = content.mode === 'available' ? content : null
-  const entries = content.mode === 'available' ? content.status.Releases : content.entries
+  const failed = content.mode === 'failed' ? content.failed : null
+  const entries = content.mode === 'available' ? content.status.Releases : content.mode === 'whatsNew' ? content.entries : null
   const installing = progress !== null
 
   useEffect(() => {
@@ -60,14 +62,17 @@ export default function UpdateDialog({ content, onClose, onSkip }: {
     event.preventDefault()
     if (!installing) onClose()
   }}>
-    <h2 id={title}>{content.mode === 'available' ? `openroute ${content.newest.Version} is available` : `What's new in openroute ${content.current}`}</h2>
+    <h2 id={title}>{content.mode === 'available' ? `openroute ${content.newest.Version} is available`
+      : content.mode === 'failed' ? `openroute ${content.failed.Version} wasn't installed`
+      : `What's new in openroute ${content.current}`}</h2>
     {available && <p>You have {available.status.Current}.</p>}
-    <div className="update-notes" role="region" aria-label="Release notes" tabIndex={0} {...(installing ? { inert: '' } : {})}>
+    {failed ? <p>The update couldn't be finished, so you still have openroute {failed.Current}. You can download {failed.Version} and install it yourself.</p>
+    : <div className="update-notes" role="region" aria-label="Release notes" tabIndex={0} {...(installing ? { inert: '' } : {})}>
       {entries?.map(entry => <section key={entry.Version} className="update-release">
         <h3>{entry.Version} <time>{entry.Date}</time></h3>
         <MarkdownText text={entry.Notes} />
       </section>)}
-    </div>
+    </div>}
     {available && !available.status.CanInstall && <p>{available.status.Blocked}</p>}
     {error !== null && <p role="alert">{error}</p>}
     {progress && <div className="update-progress">
@@ -83,7 +88,11 @@ export default function UpdateDialog({ content, onClose, onSkip }: {
           onClick={() => Browser.OpenURL(available.newest.URL)}>Open download page</button>}
         <button type="button" disabled={installing} onClick={() => onSkip(available.newest.Version)}>Skip this version</button>
         <button type="button" disabled={installing} onClick={onClose}>Later</button>
-      </> : <button type="button" onClick={onClose}>Close</button>}
+      </> : <>
+        {failed && <button type="button" className="accounts-primary"
+          onClick={() => Browser.OpenURL(failed.URL)}>Open download page</button>}
+        <button type="button" onClick={onClose}>Close</button>
+      </>}
     </div>
   </dialog>
 }

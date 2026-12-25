@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,6 +28,12 @@ var updateBaseURL string
 
 type UpdateRelease struct{ Version, Date, Notes, URL string }
 
+type FailedUpdate struct{ Version, Current, URL string }
+
+type updateAttempt struct {
+	Version string `json:"version"`
+}
+
 type UpdateStatus struct {
 	Current    string
 	Releases   []UpdateRelease
@@ -40,11 +48,14 @@ type updateInstaller interface {
 }
 
 type UpdateService struct {
-	check     func(context.Context, string) ([]update.Release, error)
-	installer updateInstaller
-	busy      func() string
-	blocked   func() string
-	installMu sync.Mutex
+	check      func(context.Context, string) ([]update.Release, error)
+	installer  updateInstaller
+	busy       func() string
+	blocked    func() string
+	installMu  sync.Mutex
+	attempt    string
+	failedOnce sync.Once
+	failed     *FailedUpdate
 }
 
 func (s *UpdateService) Check() (UpdateStatus, error) {
@@ -66,10 +77,32 @@ func (s *UpdateService) Changelog() []UpdateRelease {
 	entries := changelog.Entries()
 	releases := make([]UpdateRelease, 0, len(entries))
 	for _, e := range entries {
-		url := "https://github.com/" + update.Repository + "/releases/tag/v" + e.Version
-		releases = append(releases, UpdateRelease{e.Version, e.Date, e.Notes, url})
+		releases = append(releases, UpdateRelease{e.Version, e.Date, e.Notes, updateReleaseURL(e.Version)})
 	}
 	return releases
+}
+
+func updateReleaseURL(version string) string {
+	return "https://github.com/" + update.Repository + "/releases/tag/v" + version
+}
+
+func (s *UpdateService) FailedUpdate() *FailedUpdate {
+	s.failedOnce.Do(func() {
+		if s.attempt == "" {
+			return
+		}
+		data, err := os.ReadFile(s.attempt)
+		_ = os.Remove(s.attempt)
+		var attempt updateAttempt
+		if err != nil || json.Unmarshal(data, &attempt) != nil {
+			return
+		}
+		current := cli.Version
+		if cmp, err := update.Compare(attempt.Version, current); err == nil && cmp > 0 {
+			s.failed = &FailedUpdate{attempt.Version, current, updateReleaseURL(attempt.Version)}
+		}
+	})
+	return s.failed
 }
 
 func (s *UpdateService) Install(version string) error {
@@ -105,7 +138,20 @@ func (s *UpdateService) Install(version string) error {
 	if reason := s.busy(); reason != "" {
 		return errors.New(reason)
 	}
+	if s.attempt != "" {
+		err := os.MkdirAll(filepath.Dir(s.attempt), 0o700)
+		if err == nil {
+			data, _ := json.Marshal(updateAttempt{Version: version})
+			err = os.WriteFile(s.attempt, data, 0o600)
+		}
+		if err != nil {
+			log.Printf("Could not record desktop update attempt: %v", err)
+		}
+	}
 	if err := s.installer.Restart(ctx); err != nil {
+		if s.attempt != "" {
+			_ = os.Remove(s.attempt)
+		}
 		return fmt.Errorf("could not restart openroute: %w", err)
 	}
 	return nil

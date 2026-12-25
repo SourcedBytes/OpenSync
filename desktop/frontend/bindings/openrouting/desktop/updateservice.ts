@@ -17,6 +17,10 @@ export function Check(): $CancellablePromise<$models.UpdateStatus> {
     return $Call.ByID(688929688);
 }
 
+export function FailedUpdate(): $CancellablePromise<$models.FailedUpdate | null> {
+    return $Call.ByID(1309208036);
+}
+
 export function Install(version: string): $CancellablePromise<void> {
     return $Call.ByID(3897086627, version);
 }

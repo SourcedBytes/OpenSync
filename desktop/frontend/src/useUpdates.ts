@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { UpdateService } from '../bindings/openrouting/desktop'
-import type { UpdateRelease, UpdateStatus } from '../bindings/openrouting/desktop/models'
+import type { FailedUpdate, UpdateRelease, UpdateStatus } from '../bindings/openrouting/desktop/models'
 import { errorText } from './format'
 import { loadUpdatePrefs, saveUpdatePrefs, whatsNew } from './updates'
 
@@ -14,11 +14,22 @@ export function useUpdates(existingUser: boolean) {
   const [error, setError] = useState<string | null>(null)
   const [lastChecked, setLastChecked] = useState<Date | null>(null)
   const [releaseNotes, setReleaseNotes] = useState<{ current: UpdateRelease; unseen: UpdateRelease[] } | null>(null)
+  const [failed, setFailed] = useState<FailedUpdate | null>(null)
   const initialSeen = useRef(prefs.seen)
   const changelog = useRef<Promise<UpdateRelease[] | null> | null>(null)
+  const failedUpdate = useRef<Promise<FailedUpdate | null> | null>(null)
   const pendingCheck = useRef<Promise<UpdateStatus> | null>(null)
 
   useEffect(() => { saveUpdatePrefs(localStorage, prefs) }, [prefs])
+
+  useEffect(() => {
+    let active = true
+    failedUpdate.current ??= UpdateService.FailedUpdate()
+    failedUpdate.current.then(result => {
+      if (active) setFailed(result)
+    }).catch(() => { /* Rollback information is unavailable. */ })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -76,7 +87,8 @@ export function useUpdates(existingUser: boolean) {
   }
 
   return {
-    status, manualStatus, checking, error, lastChecked, prefs, releaseNotes, check,
+    status, manualStatus, checking, error, lastChecked, prefs, releaseNotes, failed, check,
+    dismissFailed: () => setFailed(null),
     setAuto: (auto: boolean) => setPrefs(value => ({ ...value, auto })),
     setSkipped: (skipped: string) => setPrefs(value => ({ ...value, skipped })),
   }

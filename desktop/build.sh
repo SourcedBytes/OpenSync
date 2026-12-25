@@ -47,7 +47,17 @@ darwin() {
 	codesign --force --deep --sign - "$app"
 	codesign --verify --deep --strict "$app"
 	rm -f "$OUT/openroute-desktop-darwin-universal.zip"
-	(cd "$tmp" && ditto -c -k --keepParent openroute.app "$OUT/openroute-desktop-darwin-universal.zip")
+	# The updater uses plain unzip, so metadata sidecars can break the signature.
+	(cd "$tmp" && ditto -c -k --norsrc --noextattr --noqtn --keepParent openroute.app openroute.zip)
+	mkdir "$tmp/unpacked"
+	unzip -q "$tmp/openroute.zip" -d "$tmp/unpacked"
+	metadata=$(cd "$tmp/unpacked" && find . \( -name '._*' -o -name '__MACOSX' \) -print)
+	if [ -n "$metadata" ]; then
+		printf 'Error: macOS ZIP contains metadata entries: %s\n' "$(printf '%s' "$metadata" | tr '\n' ' ')" >&2
+		exit 1
+	fi
+	codesign --verify --deep --strict "$tmp/unpacked/openroute.app"
+	mv "$tmp/openroute.zip" "$OUT/openroute-desktop-darwin-universal.zip"
 	rm -rf "$tmp"
 }
 

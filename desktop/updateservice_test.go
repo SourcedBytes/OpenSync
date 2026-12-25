@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"openrouting/internal/cli"
+	"openrouting/internal/update"
+
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
 )
@@ -37,7 +40,7 @@ func TestUpdateInstall(t *testing.T) {
 	cause := errors.New("test failure")
 	for _, tc := range []struct {
 		name, blocked, busy, busyLater, want, calls string
-		noInstaller                                 bool
+		noInstaller, unwritable                     bool
 		release                                     *updater.Release
 		checkErr, installErr, restartErr            error
 	}{
@@ -55,10 +58,18 @@ func TestUpdateInstall(t *testing.T) {
 		{name: "busy before restart", release: valid, busyLater: "a brief is running", want: "a brief is running", calls: "busy,check,install,busy"},
 		{name: "restart fails", release: valid, restartErr: cause, want: "could not restart openroute", calls: "busy,check,install,busy,restart"},
 		{name: "success", release: valid, calls: "busy,check,install,busy,restart"},
+		{name: "unwritable attempt", release: valid, calls: "busy,check,install,busy,restart", unwritable: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
+			folder := filepath.Join(t.TempDir(), "data")
+			if tc.unwritable {
+				if err := os.WriteFile(folder, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			s := &UpdateService{
+				attempt: filepath.Join(folder, "desktop-update.json"),
 				blocked: func() string { return tc.blocked },
 				busy: func() string {
 					calls = append(calls, "busy")
@@ -80,6 +91,20 @@ func TestUpdateInstall(t *testing.T) {
 					},
 					restart: func(context.Context) error {
 						calls = append(calls, "restart")
+						if !tc.unwritable {
+							data, err := os.ReadFile(s.attempt)
+							if want := `{"version":"` + valid.Version + `"}`; err != nil || string(data) != want {
+								t.Errorf("attempt at restart = %q, %v; want %q", data, err, want)
+							}
+							if runtime.GOOS != "windows" {
+								info, err := os.Stat(s.attempt)
+								if err != nil {
+									t.Error(err)
+								} else if mode := info.Mode().Perm(); mode != 0o600 {
+									t.Errorf("attempt mode = %o, want 600", mode)
+								}
+							}
+						}
 						return tc.restartErr
 					},
 				}
@@ -93,6 +118,46 @@ func TestUpdateInstall(t *testing.T) {
 			}
 			if got := strings.Join(calls, ","); got != tc.calls {
 				t.Errorf("calls = %q, want %q", got, tc.calls)
+			}
+			if tc.want != "" {
+				if _, err := os.Stat(s.attempt); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("attempt after failed install: stat error = %v, want not exist", err)
+				}
+			}
+		})
+	}
+}
+
+func TestFailedUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name, data string
+		want       *FailedUpdate
+	}{
+		{name: "missing"},
+		{name: "invalid JSON", data: `{"version":`},
+		{name: "bad version", data: `{"version":"bogus"}`},
+		{name: "same version", data: `{"version":"` + cli.Version + `"}`},
+		{name: "older version", data: `{"version":"0.0.0"}`},
+		{name: "newer version", data: `{"version":"99.0.0"}`, want: &FailedUpdate{
+			Version: "99.0.0", Current: cli.Version, URL: "https://github.com/" + update.Repository + "/releases/tag/v99.0.0",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &UpdateService{attempt: filepath.Join(t.TempDir(), "desktop-update.json")}
+			if tc.data != "" {
+				if err := os.WriteFile(s.attempt, []byte(tc.data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := s.FailedUpdate()
+			if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+				t.Errorf("FailedUpdate() = %+v, want %+v", got, tc.want)
+			}
+			if _, err := os.Stat(s.attempt); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("attempt after first call: stat error = %v, want not exist", err)
+			}
+			if again := s.FailedUpdate(); again != got {
+				t.Errorf("second FailedUpdate() = %+v, want cached %+v", again, got)
 			}
 		})
 	}

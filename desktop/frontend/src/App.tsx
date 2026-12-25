@@ -100,9 +100,11 @@ export default function App() {
 
   const update = offered(updates.status?.Releases ?? null, updates.prefs.skipped)
   const notes = updates.releaseNotes
-  const dialog = updateDialog ?? (!dismissedUnseen && notes?.unseen.length
-    ? { mode: 'whatsNew' as const, current: notes.current.Version, entries: notes.unseen }
-    : null)
+  const dialog: UpdateDialogContent | null = updateDialog
+    ?? (updates.failed && { mode: 'failed', failed: updates.failed })
+    ?? (!dismissedUnseen && notes?.unseen.length
+      ? { mode: 'whatsNew', current: notes.current.Version, entries: notes.unseen }
+      : null)
 
   function viewUpdate(status: UpdateStatus) {
     const newest = status.Releases?.[0]
@@ -110,6 +112,7 @@ export default function App() {
   }
 
   function closeUpdate() {
+    if (dialog?.mode === 'failed') updates.dismissFailed()
     if (dialog?.mode === 'whatsNew') setDismissedUnseen(true)
     setUpdateDialog(null)
   }

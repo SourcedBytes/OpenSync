@@ -136,6 +136,12 @@ export interface DiffLine {
     "new": number;
 }
 
+export interface FailedUpdate {
+    "Version": string;
+    "Current": string;
+    "URL": string;
+}
+
 export interface FileContent {
     "path": string;
     "text": string;
