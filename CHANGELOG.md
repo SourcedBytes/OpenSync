@@ -7,12 +7,18 @@ Add a line under Unreleased with every change people will notice. When the
 version is bumped, rename that heading to the new version and date; a test
 fails if the current version has no notes.
 
-## Unreleased
+## 0.10.1 (2026-12-25)
+
+A small release that fixes updating the desktop app from inside the app.
 
 ### Fixed
 
 - **Updating from inside the app works with the published Mac download.** That download held a hidden file that broke the app's signature, so macOS updates were undone.
 - **openroute tells you when an update couldn't be finished.** It used to restart on the old version without a word. Now it says which version wasn't installed and links to the download page.
+
+If you have 0.10.0, the app can install this version for you on macOS and Windows. From 0.9.2 or older, install it by hand once. Updating from inside the app was tested on macOS; on Windows it was only tested automatically.
+
+Configs written for 0.9.x and 0.10.0 work unchanged.
 
 ## 0.10.0 (2026-12-24)
 
