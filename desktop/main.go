@@ -4,9 +4,11 @@ import (
 	"embed"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"openrouting/internal/cli"
+	"openrouting/internal/config"
 	"openrouting/internal/update"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,6 +30,7 @@ func main() {
 	updateService := &UpdateService{
 		check:   (update.Checker{BaseURL: updateBaseURL}).Newer,
 		blocked: executableUpdateBlocked,
+		attempt: filepath.Join(config.Home(), "desktop-update.json"),
 		busy: func() string {
 			latest := runService.Latest()
 			return updateBusy(len(chatService.manager.Running()), latest != nil && latest.Done == nil, apiService.Status().Active)

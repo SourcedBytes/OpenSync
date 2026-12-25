@@ -45,6 +45,7 @@ export type {
     ChatEvent,
     ChatSummary,
     DiffLine,
+    FailedUpdate,
     FileContent,
     FileDiff,
     FileEntry,

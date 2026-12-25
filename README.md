@@ -188,8 +188,9 @@ hours. When there is one, **Update to X** appears in the status bar; it opens
 the patch notes, and on macOS and Windows it can download the update, check it
 against the release's checksums, install it and restart. It won't restart while
 a chat, a run or an API request is going. On Linux it opens the download page.
-After an update the app shows what's new. Check by hand, reread the notes or
-turn the check off in the menu at the bottom of the sidebar.
+After an update the app shows what's new; if an update couldn't be finished, it
+says so and links to the download page. Check by hand, reread the notes or turn
+the check off in the menu at the bottom of the sidebar.
 
 Apart from that check, which includes no account or usage data, the app itself
 sends nothing anywhere: it reads local logs and configs, and runs your agent
